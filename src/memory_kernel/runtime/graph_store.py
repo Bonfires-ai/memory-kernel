@@ -209,7 +209,9 @@ def open_sync_driver(uri: str, user: str, password: str) -> Any:
     """A sync Neo4j driver for the narrow writer and the rolesets read."""
     from neo4j import GraphDatabase
 
-    return GraphDatabase.driver(uri, auth=(user, password), connection_timeout=5, connection_acquisition_timeout=10)
+    from memory_kernel.graph.neo4j_driver import LONG_LIVED_DRIVER_OPTIONS
+
+    return GraphDatabase.driver(uri, auth=(user, password), **LONG_LIVED_DRIVER_OPTIONS)
 
 
 WriterFactory = Callable[[str], NarrowWriter]

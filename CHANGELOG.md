@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.1 (2026-12-04)
+
+- **`mk serve` no longer loses the first question after a quiet spell.** A managed Neo4j drops a connection that sat
+  idle, and the driver only found out when the next query was sent on it: that question came back degraded with
+  `neo4j: unreachable or failing (SessionExpired)` and no context, and the one after it worked. The drivers that stay
+  open between requests (the registry, each warm bonfire, the runtime's reader and writer) now test a connection that
+  sat idle for more than 30 seconds before using it, and replace it when the test fails
+  (`graph/neo4j_driver.py`, the driver's `liveness_check_timeout`). Nothing to change for callers or operators.
+
 ## 2.2.0 (2026-12-04)
 
 - **Embeddings go through OpenRouter, and the model is voyage-4.** The kernel called Voyage AI directly, with

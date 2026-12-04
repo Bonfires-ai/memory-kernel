@@ -167,15 +167,12 @@ class ReadOnlyDriver:
 def open_driver(cfg: ServeConfig) -> ReadOnlyDriver:
     from neo4j import AsyncGraphDatabase
 
+    from memory_kernel.graph.neo4j_driver import LONG_LIVED_DRIVER_OPTIONS
+
     if cfg.neo4j_password is None:
         raise ValueError("no Neo4j password configured (NEO4J_PASSWORD, --env-file or --secrets-from-container)")
     return ReadOnlyDriver(
-        AsyncGraphDatabase.driver(
-            cfg.neo4j_uri,
-            auth=(cfg.neo4j_user, cfg.neo4j_password),
-            connection_timeout=5,  # a hung Neo4j answers a fast 503, not a stalled request
-            connection_acquisition_timeout=10,
-        )
+        AsyncGraphDatabase.driver(cfg.neo4j_uri, auth=(cfg.neo4j_user, cfg.neo4j_password), **LONG_LIVED_DRIVER_OPTIONS)
     )
 
 
