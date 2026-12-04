@@ -73,7 +73,7 @@ BASE_MENTIONS = frozenset({"uuid", "group_id", "created_at"})
 #: A Graphiti ``SagaNode`` as its save query stores it (``SET n = {uuid, name, group_id, created_at, summary,
 #: first_episode_uuid, last_episode_uuid, last_summarized_at}``). The Graphiti base stays embedding-free; the kernel
 #: adds extra Saga properties, among them its centroid (``pipeline.saga_vectors``: ``centroid_embedding``, the
-#: normalised mean of its messages' voyage-3 vectors, ``centroid_model``, ``centroid_messages``), checked by
+#: normalised mean of its messages' voyage-4 vectors, ``centroid_model``, ``centroid_messages``), checked by
 #: ``validate_node``. Graphiti's own wholesale ``SET n = {...}`` would drop them: the kernel writer only MERGEs.
 BASE_SAGA = frozenset(
     {

@@ -248,13 +248,13 @@ def run_vectors(ctx: Ctx, texts: Iterable[str], cost: provenance.CostRecorder) -
     cfg = ctx.cfg
     wanted = list(dict.fromkeys(t for t in texts if t is not None))
     path = events_voyage_cache(cfg)
-    cache = embed.TextVoyageCache(path, cfg.voyage_api_key)
+    cache = embed.TextVoyageCache(path, cfg.openrouter_api_key)
     missing = [t for t in wanted if t not in cache.vectors]
     if missing:
-        if not cfg.voyage_api_key:
+        if not cfg.openrouter_api_key:
             raise Refused(
                 f"saga centroids: {len(missing)} message texts are not in the events cache {path} and there is no "
-                "Voyage key to embed them"
+                "OpenRouter key to embed them"
             )
         spend = embed.voyage_usd(sum(embed.token_est(t) for t in missing))
         paid = provenance.ledger_summary(cfg.ledger)["paid_usd"]

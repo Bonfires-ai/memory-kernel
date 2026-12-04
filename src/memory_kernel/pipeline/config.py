@@ -3,7 +3,7 @@
 Every value the C2 build reads is a field here, passed down explicitly: no module global or function default below
 the CLI carries programme state. Secrets (API keys, the Neo4j password) are fields too, but they are never printed
 and never written to disk: ``to_json`` replaces them with a marker, and a stage child gets them back through its
-environment (``MK_OPENROUTER_API_KEY`` / ``MK_VOYAGE_API_KEY``, see ``from_json``). Some modules read non-secret
+environment (``MK_OPENROUTER_API_KEY``, see ``from_json``). Some modules read non-secret
 settings from the environment themselves; ``cli.py``'s docstring names examples.
 """
 
@@ -29,10 +29,9 @@ MAX_CONCURRENCY = 8  # = the Jev provider's httpx Limits(max_connections=8)
 LAST_STAGE = "seal"
 #: ``--through`` when none is given: writing Neo4j is always an explicit ``--through write|rewrite|index|sanity|seal``.
 DEFAULT_THROUGH = "build_dry"
-SECRET_FIELDS: tuple[str, ...] = ("openrouter_api_key", "voyage_api_key", "neo4j_password")
+SECRET_FIELDS: tuple[str, ...] = ("openrouter_api_key", "neo4j_password")
 SECRET_ENV: dict[str, str] = {
     "openrouter_api_key": "MK_OPENROUTER_API_KEY",
-    "voyage_api_key": "MK_VOYAGE_API_KEY",
     "neo4j_password": "MK_NEO4J_PASSWORD",
 }
 #: Keys of an older ``build-config.json`` that ``from_json`` ignores (``mk inspect`` on an older root): ``shard_code_pins``
@@ -43,6 +42,7 @@ SECRET_ENV: dict[str, str] = {
 #: layer archived) ``taxonomy_gate``, ``lost_wires`` and ``remine_unit_price_budget``.
 RETIRED_KEYS = frozenset(
     {
+        "voyage_api_key",  # kernel 2.2: embeddings go through OpenRouter, on ``openrouter_api_key``
         "shard_code_pins",
         "jev_model",
         "chat_model",
@@ -170,7 +170,6 @@ class BuildConfig:
     jev_concurrency: int = 8
     # credentials (never printed, never written to disk)
     openrouter_api_key: str | None = field(default=None, repr=False)
-    voyage_api_key: str | None = field(default=None, repr=False)
     neo4j_password: str | None = field(default=None, repr=False)
     # engine
     engine_port: int = 9701

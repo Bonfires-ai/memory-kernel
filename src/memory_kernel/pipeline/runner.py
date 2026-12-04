@@ -920,9 +920,10 @@ def genesis_resume_problems(cfg: BuildConfig) -> list[str]:
 
 def preflight(cfg: BuildConfig, *, secret_sources: Mapping[str, str | None] | None = None) -> list[str]:
     """Every problem that would stop a pending stage later, found now. No OpenRouter key is required up front (a missing
-    key fails only on a cache miss). A Voyage source is, for the stages that embed text: a key, or the cache the stage
-    reads (``--embedding-cache`` for ``EMBED_STAGES``, ``events_voyage_cache`` for ``events``), checked for presence
-    only; a forward append's ``events`` and a segmenter ``boundary`` need the key. The Neo4j password is required for
+    key fails only on a cache miss), except as the embedding source: for the stages that embed text that is the
+    OpenRouter key (Voyage's model is sent through it), or the cache the stage reads (``--embedding-cache`` for
+    ``EMBED_STAGES``, ``events_voyage_cache`` for ``events``), checked for presence only; a forward append's ``events``
+    and a segmenter ``boundary`` need the key. The Neo4j password is required for
     the stages that certainly call Neo4j, and for those stages ONE read-only connection checks the server and the group
     (``neo4j_preflight``). ``secret_sources`` (the CLI's field -> source map) only names the source of a rejected
     password in the refusal."""
@@ -949,9 +950,9 @@ def preflight(cfg: BuildConfig, *, secret_sources: Mapping[str, str | None] | No
         problems.append(f"freeze manifest {cfg.freeze_manifest} is not a file")
     if pending & FRAME_STAGES:
         problems += frame_dir_problems(cfg, sorted(pending & FRAME_STAGES))
-    if "boundary" in pending and cfg.boundary_policy == "segmenter" and not cfg.voyage_api_key:
+    if "boundary" in pending and cfg.boundary_policy == "segmenter" and not cfg.openrouter_api_key:
         problems.append(
-            "boundary: --boundary segmenter embeds the messages with Voyage (to cut episodes): set VOYAGE_API_KEY "
+            "boundary: --boundary segmenter embeds the messages with Voyage (to cut episodes): set OPENROUTER_API_KEY "
             "(it would fail only when the stage runs)"
         )
     if cfg.referent_policy == "structure" and pending & {"referents", "build_dry", "write"}:
@@ -994,21 +995,21 @@ def preflight(cfg: BuildConfig, *, secret_sources: Mapping[str, str | None] | No
         problems += [f"capture: {text}" for text in parser_problems(cfg)]
     if "build_dry" in pending and cfg.invariants_reference is not None and not cfg.invariants_reference.is_dir():
         problems.append(f"build_dry: invariants reference {cfg.invariants_reference} is not a directory")
-    if pending & EMBED_STAGES and cfg.embedding_cache is None and not cfg.voyage_api_key:
+    if pending & EMBED_STAGES and cfg.embedding_cache is None and not cfg.openrouter_api_key:
         problems.append(
             f"embedding: {[s for s in ORDER if s in pending & EMBED_STAGES]} embed text and there is neither an embedding cache nor a "
-            "Voyage key: pass --embedding-cache FILE, or set VOYAGE_API_KEY (the embedder would fail only when the "
+            "OpenRouter key: pass --embedding-cache FILE, or set OPENROUTER_API_KEY (the embedder would fail only when the "
             "stage runs, after the paid stages)"
         )
-    if "events" in pending and cfg.forward_input is not None and not cfg.voyage_api_key:
+    if "events" in pending and cfg.forward_input is not None and not cfg.openrouter_api_key:
         problems.append(
             "events: an append embeds its new session's messages with Voyage (to segment them); the bonfire's cache "
-            "never holds a new session's texts: set VOYAGE_API_KEY"
+            "never holds a new session's texts: set OPENROUTER_API_KEY"
         )
-    elif "events" in pending and not cfg.voyage_api_key and not (cache := events_voyage_cache(cfg)).is_file():
+    elif "events" in pending and not cfg.openrouter_api_key and not (cache := events_voyage_cache(cfg)).is_file():
         problems.append(
             "events: the stage embeds the conversation's messages with Voyage (to segment them) and there is neither a "
-            f"Voyage key nor its cache {cache}: set VOYAGE_API_KEY (--embedding-cache does not serve this stage; it would "
+            f"OpenRouter key nor its cache {cache}: set OPENROUTER_API_KEY (--embedding-cache does not serve this stage; it would "
             "fail only when it runs, after the paid stages)"
         )
     if pending - {"select"}:  # every stage after select projects rows through the envelope renderer

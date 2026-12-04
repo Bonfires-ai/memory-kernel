@@ -240,19 +240,15 @@ def test_secrets_resolve_env_then_container_then_env_file(tmp_path, monkeypatch)
 
     def stub_container(name: str) -> dict[str, str]:
         asked.append(name)
-        return {"NEO4J_PASSWORD": "live-container", "VOYAGE_API_KEY": "container-voyage"}
+        return {"NEO4J_PASSWORD": "live-container", "VOYAGE_API_KEY": "container-voyage"}  # no longer read (2.2)
 
     monkeypatch.setattr(cli, "container_env", stub_container)
 
     # all three sources set: env > container > env-file, per field, and the reported source names say so
     got = cli.resolve_secrets(env_file=env_file, container="stack", environ={"OPENROUTER_API_KEY": "live-env"})
     assert asked == ["stack"]
-    assert got.values == {
-        "openrouter_api_key": "live-env",
-        "voyage_api_key": "container-voyage",
-        "neo4j_password": "live-container",
-    }
-    assert got.sources == {"openrouter_api_key": "env", "voyage_api_key": "container", "neo4j_password": "container"}
+    assert got.values == {"openrouter_api_key": "live-env", "neo4j_password": "live-container"}
+    assert got.sources == {"openrouter_api_key": "env", "neo4j_password": "container"}
 
     # a set process variable beats the container too (and the env-file)
     got = cli.resolve_secrets(env_file=env_file, container="stack", environ={"NEO4J_PASSWORD": "live-env"})
@@ -263,16 +259,16 @@ def test_secrets_resolve_env_then_container_then_env_file(tmp_path, monkeypatch)
     # no container opt-in: the env-file is the last resort; a field nobody sets is None
     got = cli.resolve_secrets(env_file=env_file, container=None, environ={})
     assert got.values["neo4j_password"] == "stale-file"
-    assert got.sources == {"openrouter_api_key": "env-file", "voyage_api_key": "env-file", "neo4j_password": "env-file"}
+    assert got.sources == {"openrouter_api_key": "env-file", "neo4j_password": "env-file"}
     assert asked == ["stack", "stack"]  # the third call did not touch the container
     # the retired GM_* aliases are not read from any source
     got = cli.resolve_secrets(
         env_file=None, container=None, environ={"GM_VOYAGE_API_KEY": "x", "GM_DEFAULT_GRAPHITI_PASSWORD": "y"}
     )
-    assert got.values == {"openrouter_api_key": None, "voyage_api_key": None, "neo4j_password": None}
+    assert got.values == {"openrouter_api_key": None, "neo4j_password": None}
     got = cli.resolve_secrets(env_file=None, container=None, environ={})
-    assert got.values == {"openrouter_api_key": None, "voyage_api_key": None, "neo4j_password": None}
-    assert got.sources == {"openrouter_api_key": None, "voyage_api_key": None, "neo4j_password": None}
+    assert got.values == {"openrouter_api_key": None, "neo4j_password": None}
+    assert got.sources == {"openrouter_api_key": None, "neo4j_password": None}
 
 
 def test_driver_start_logs_the_secret_sources_and_never_a_value(child_env, tmp_path):
@@ -286,7 +282,6 @@ def test_driver_start_logs_the_secret_sources_and_never_a_value(child_env, tmp_p
     starts = [e for e in map(json.loads, events_file.read_text().splitlines()) if e["event"] == "driver-start"]
     assert starts[-1]["secret_sources"] == {
         "openrouter_api_key": "env",  # the blocked env sets it
-        "voyage_api_key": "env-file",
         "neo4j_password": "env",  # the process variable beats the file's
     }
     on_disk = events_file.read_text() + (tmp_path / "workdir" / SAMPLE_ID / "logs/mk/build-config.json").read_text()

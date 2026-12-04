@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "memory-kernel"
-version = "2.1.0"
+version = "2.2.0"
 description = "Standalone grammar-planned memory search kernel."
 # Apache-2.0 for the package; CC-BY-SA-4.0 for the PropBank frames annex it ships (data/propbank-frames-annex/, which
 # carries its own LICENSE and NOTICE; see NOTICE).
@@ -36,7 +36,7 @@ Repository = "https://github.com/Bonfires-ai/memory-kernel"
 mk = "memory_kernel.cli:main"
 
 [project.optional-dependencies]
-# `mk build`: the FCG Go bridge (capture stage). The events stage embeds with Voyage (httpx, in the base install).
+# `mk build`: the FCG Go bridge (capture stage). The events stage embeds with Voyage's voyage-4 through OpenRouter (httpx, in the base install).
 build = [
     "pyfcg==3.3",
 ]

@@ -391,7 +391,7 @@ def test_a_shallow_first_frame_dir_is_refused_at_preflight_before_the_sealed_cod
 # -- the models and corpora ---------------------------------------------------------------------------------------------
 
 
-def test_a_pending_embedding_stage_with_no_cache_and_no_voyage_key_is_refused_at_preflight(tmp_path):
+def test_a_pending_embedding_stage_with_no_cache_and_no_key_is_refused_at_preflight(tmp_path):
     """``embed.embedder`` raises only when its stage runs, after the paid stages: the preflight asks for a source."""
     import ast
 
@@ -402,12 +402,12 @@ def test_a_pending_embedding_stage_with_no_cache_and_no_voyage_key_is_refused_at
 
     refused = refusals(through="sanity")
     assert len(refused) == 1
-    assert "VOYAGE_API_KEY" in refused[0] and "--embedding-cache" in refused[0]
+    assert "OPENROUTER_API_KEY" in refused[0] and "--embedding-cache" in refused[0]
     assert "['write', 'rewrite', 'index']" in refused[0]
     assert (
         refusals(through="write") != [] and refusals(through="build_dry") == []
     )  # embed.embedder serves nothing before write (the events stage's own cache has its own "events:" refusal)
-    assert refusals(through="sanity", voyage_api_key="a-key") == []  # a key embeds on a cache miss
+    assert refusals(through="sanity", openrouter_api_key="a-key") == []  # a key embeds on a cache miss
     cache = tmp_path / "embeddings.json"
     cache.write_text("{}")
     assert refusals(through="sanity", embedding_cache=cache) == []  # a cache is a source (a miss raises, before Neo4j)
@@ -433,7 +433,7 @@ def test_a_pending_embedding_stage_with_no_cache_and_no_voyage_key_is_refused_at
     assert sorted(EMBED_STAGES) == ["index", "rewrite", "write"]
 
 
-def test_a_pending_events_stage_with_no_voyage_key_and_no_message_cache_is_refused_at_preflight(tmp_path, monkeypatch):
+def test_a_pending_events_stage_with_no_key_and_no_message_cache_is_refused_at_preflight(tmp_path, monkeypatch):
     """The events stage embeds the conversation's messages (to segment them) through its OWN cache file and the sealed
     embedder, not through ``embed.embedder``, and without a key an uncached message raises only when the stage runs,
     after the paid stages. The preflight asks for a key or that file. Presence only: a present cache that lacks a
@@ -449,11 +449,11 @@ def test_a_pending_events_stage_with_no_voyage_key_and_no_message_cache_is_refus
     cache = runner.events_voyage_cache(config(tmp_path))
     refused = refusals(through="events")
     assert len(refused) == 1
-    assert "VOYAGE_API_KEY" in refused[0] and str(cache) in refused[0]
+    assert "OPENROUTER_API_KEY" in refused[0] and str(cache) in refused[0]
     assert "pass --embedding-cache" not in refused[0]  # that flag serves write, rewrite and index only
     assert refusals() == refused  # the default --through build_dry runs events
     assert refusals(through="graph_a") == []  # no stage before events needs this cache
-    assert refusals(through="events", voyage_api_key="a-key") == []  # a key embeds a cache miss
+    assert refusals(through="events", openrouter_api_key="a-key") == []  # a key embeds a cache miss
     embeddings = tmp_path / "embeddings.json"
     embeddings.write_text("{}")
     assert refusals(through="events", embedding_cache=embeddings) == refused  # --embedding-cache does not serve events
@@ -473,7 +473,8 @@ def test_a_pending_events_stage_with_no_voyage_key_and_no_message_cache_is_refus
     assert handed["voyage_cache"] == cache
 
     # every place a Voyage embedder is built: embed.embedder (write, rewrite, index: EMBED_STAGES), the shared
-    # text cache embed.TextVoyageCache (events, this refusal) and mk ask (--allow-paid). A new one needs its own preflight decision.
+    # text cache embed.TextVoyageCache (events, this refusal), mk ask (--allow-paid) and mk bonfire reembed (cli.py: no build,
+    # it refuses without the key before it reads the graph). A new one needs its own preflight decision.
     src = REPO_ROOT / "src/memory_kernel"
 
     def builds_voyage_embedder(node: ast.AST) -> bool:
@@ -490,7 +491,7 @@ def test_a_pending_events_stage_with_no_voyage_key_and_no_message_cache_is_refus
         for path in src.rglob("*.py")
         if any(builds_voyage_embedder(node) for node in ast.walk(ast.parse(path.read_text())))
     }
-    assert builders == {"pipeline/embed.py", "serve/answer.py"}
+    assert builders == {"cli.py", "pipeline/embed.py", "serve/answer.py"}
 
 
 def test_a_missing_wordnet_corpus_is_refused_at_preflight_for_any_stage_after_select(tmp_path, monkeypatch):

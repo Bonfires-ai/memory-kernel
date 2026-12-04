@@ -175,7 +175,7 @@ def segmenter_boundary(ctx: Ctx, live: bool) -> dict:
     ensure_round_shard(ctx, sources_path)
     cache_path = events_voyage_cache(cfg)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    cache = embed.TextVoyageCache(cache_path, cfg.voyage_api_key)
+    cache = embed.TextVoyageCache(cache_path, cfg.openrouter_api_key)
     paid: list[float] = []
 
     def unit_guard(spend: float) -> None:

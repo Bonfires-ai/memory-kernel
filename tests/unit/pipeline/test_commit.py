@@ -135,7 +135,7 @@ def vector(text: str) -> list[float]:
 class FakeVoyage:
     """The stand-in Voyage embedder; ``texts`` logs every text it was asked for."""
 
-    model, tokens, requests = "voyage-3", 0, 0
+    model, tokens, requests = "voyage-4", 0, 0
 
     def __init__(self) -> None:
         self.texts: list[str] = []
@@ -424,7 +424,7 @@ def test_replay_embed_raises_on_a_miss(tmp_path):
     inner = FakeVoyage()
     rec = embed.RecordingEmbed(inner)
     assert rec(["a", "b"]) == [vector("a"), vector("b")]
-    assert rec.vectors == {"a": vector("a"), "b": vector("b")} and (rec.model, rec.tokens) == ("voyage-3", 0)
+    assert rec.vectors == {"a": vector("a"), "b": vector("b")} and (rec.model, rec.tokens) == ("voyage-4", 0)
     rec.save(tmp_path / "v.json")
     recorded = json.loads((tmp_path / "v.json").read_text())
     assert recorded == rec.vectors

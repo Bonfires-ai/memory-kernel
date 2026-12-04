@@ -1,4 +1,4 @@
-"""Voyage embedders for the write / index stages (sanity is a receipt and embeds nothing), with an optional offline
+"""Voyage embedders (voyage-4, through OpenRouter) for the write / index stages (sanity is a receipt and embeds nothing), with an optional offline
 cache (kernel 1.8 archived the jev2 shortlist's writable cache, ``VoyageCache``, with jev2).
 
 Ported from the reference harness:
@@ -6,12 +6,12 @@ Ported from the reference harness:
   * ``VOYAGE_USD_PER_M``                                   <- the harness's conversation-build module
 
 One rebinding differs: the harness built a ``VoyageEmbedder`` from the container's
-Voyage key inside each stage; here ``embedder(cfg, input_type)`` uses the explicit ``cfg.voyage_api_key``
+Voyage key inside each stage; here ``embedder(cfg, input_type)`` uses the explicit ``cfg.openrouter_api_key``
 and, when ``cfg.embedding_cache`` is set, a ``CachedEmbedder`` in front of it.
 
 ``CachedEmbedder`` is new (an offline-replay feature, like the Jev archive). The cache file is JSON::
 
-    {"schema_version": "mk-embedding-cache/v1", "model": "voyage-3", "dim": 1024,
+    {"schema_version": "mk-embedding-cache/v1", "model": "voyage-4", "dim": 1024,
      "provenance": {"source": "...", "stand_in": {"query": "..."}},
      "document": {"<sha256(text utf-8)>": [floats]}, "query": {"<sha256(text utf-8)>": [floats]},
      "document_requests": {"<request_sha(texts)>": [[floats], ...]}}    # optional, per input type
@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from memory_kernel.pipeline.config import BuildConfig
 
-#: Voyage list price for voyage-3 per million tokens (assumed; the repo carries no constant).
+#: voyage-4 per million tokens, as OpenRouter bills it (measured 2026-12-03: 23 tokens cost $1.38e-06).
 VOYAGE_USD_PER_M = 0.06
 VOYAGE_CAP_USD = 0.50  # the write stage's Voyage cap (the harness build module's value): recorded, never a stop
 CACHE_SCHEMA = "mk-embedding-cache/v1"
@@ -58,14 +58,14 @@ def request_sha(texts: list[str]) -> str:
 
 
 class EmbeddingMiss(RuntimeError):
-    """Texts that are not in the embedding cache and no Voyage key to embed them with."""
+    """Texts that are not in the embedding cache and no OpenRouter key to embed them with."""
 
-    def __init__(self, input_type: str, texts: list[str], *, why: str = "no Voyage key") -> None:
+    def __init__(self, input_type: str, texts: list[str], *, why: str = "no OpenRouter key") -> None:
         self.input_type = input_type
         self.count = len(texts)
         self.tokens_est = sum(len(t) for t in texts) // 4
         if not texts:
-            super().__init__(f"no Voyage key and no embedding cache for {input_type} embeddings")
+            super().__init__(f"no OpenRouter key and no embedding cache for {input_type} embeddings")
             return
         super().__init__(
             f"{self.count} {input_type} texts not cached and {why} (about {self.tokens_est} tokens, "
@@ -254,10 +254,11 @@ def token_est(text: str) -> int:
 
 
 def embedder(cfg: BuildConfig, input_type: str) -> Any:
-    """The stage's embedder: the cache (with Voyage behind it when a key is set), else Voyage, else EmbeddingMiss."""
+    """The stage's embedder: the cache (with Voyage behind it when the OpenRouter key is set), else Voyage, else
+    EmbeddingMiss."""
     from memory_kernel.graph.kg_writer import VoyageEmbedder
 
-    voyage = VoyageEmbedder(cfg.voyage_api_key, input_type=input_type) if cfg.voyage_api_key else None
+    voyage = VoyageEmbedder(cfg.openrouter_api_key, input_type=input_type) if cfg.openrouter_api_key else None
     if cfg.embedding_cache is not None:
         return CachedEmbedder(cfg.embedding_cache, input_type, fallback=voyage)
     if voyage is None:
@@ -289,15 +290,15 @@ def record(emb: Any) -> dict:
 
 
 class TextVoyageCache:
-    """create_batch adapter over kg_writer.VoyageEmbedder (voyage-3 document, the stack default) with a cache.
+    """create_batch adapter over kg_writer.VoyageEmbedder (voyage-4 document) with a cache.
 
     The cache file is ``{text: vector}`` JSON. The events stage and the boundary stage share one, so a message embedded
     for its boundary is not paid for again. ``vectors`` is the loaded mapping, read-only: a reader that never embeds
-    opens the cache with ``voyage_api_key=None`` and reads it. The Saga-centroid reader in ``write`` passes the key and
+    opens the cache with ``api_key=None`` and reads it. The Saga-centroid reader in ``write`` passes the key and
     embeds the texts the cache lacks."""
 
-    def __init__(self, cache_path, voyage_api_key):
-        self.voyage_api_key = voyage_api_key
+    def __init__(self, cache_path, api_key):
+        self.api_key = api_key
         self.cache_path = cache_path
         self.cache = json.loads(cache_path.read_text()) if cache_path.exists() else {}
         self.inner = None
@@ -327,9 +328,9 @@ class TextVoyageCache:
             from memory_kernel.graph.kg_writer import VoyageEmbedder
 
             if self.inner is None:
-                if not self.voyage_api_key:
-                    raise RuntimeError("an uncached text needs a Voyage key (cfg.voyage_api_key)")
-                self.inner = VoyageEmbedder(self.voyage_api_key)
+                if not self.api_key:
+                    raise RuntimeError("an uncached text needs the OpenRouter key (cfg.openrouter_api_key)")
+                self.inner = VoyageEmbedder(self.api_key)
             for i in range(0, len(miss), 64):
                 for text, vector in zip(miss[i : i + 64], self.inner(miss[i : i + 64]), strict=True):
                     self.cache[text] = vector

@@ -80,11 +80,11 @@ How the driver behaves:
 - **Preflight.** Before any stage, the driver collects every problem it can find without spending: a missing frame dir or
   engine, a missing parser model, a bad session date, a Neo4j group that is not empty (for the first write), an unreachable
   Neo4j, a missing WordNet corpus when any stage after `select` is pending, and no
-  Voyage source for a pending stage that embeds text: for `events`, neither a Voyage key nor its own cache file
-  (`logs/10-events-voyage-cache.json`); for `write`, `rewrite` and `index`, neither a Voyage key nor
+  embedding source for a pending stage that embeds text: for `events`, neither the OpenRouter key nor its own cache file
+  (`logs/10-events-voyage-cache.json`); for `write`, `rewrite` and `index`, neither the key nor
   `--embedding-cache`. A cache is checked for presence only, so a text it lacks still stops the stage when it runs unless a
   key is set. A `write` also embeds the Saga centroids' missing texts, so a walk write whose events cache lacks some texts
-  needs the Voyage key (an `--embedding-cache` alone may be refused at write). It refuses with all of them at once. A missing OpenRouter key is not a preflight problem: the first stage that
+  needs the key (an `--embedding-cache` alone may be refused at write). It refuses with all of them at once. Apart from embedding, a missing OpenRouter key is not a preflight problem: the first stage that
   sends a request stops.
 - **Write integrity.** `write` checks only its own group, so other tenants writing a shared Neo4j at the same time never
   fail it: the writer refuses a row uuid that another group holds (`kg_writer.ForeignUuids`, naming that group) or an
@@ -102,13 +102,13 @@ How the driver behaves:
 The policy is a per-bonfire build option (`--boundary`), recorded in `build-config.json` only when it is not `walk`;
 an append inherits it. `walk` is the Jev topic walk described above and is unchanged. `segmenter` is meant for talks and
 documents: each session is cut by the long-form segmenter (target 60 messages per episode, ceiling 150, time gaps of
-12 hours on), every message lands in exactly one episode, with no Jev request. It embeds with Voyage voyage-3, prefilling every message
+12 hours on), every message lands in exactly one episode, with no Jev request. It embeds with Voyage's voyage-4 (through OpenRouter), prefilling every message
 text into the `events` stage's cache so that stage pays nothing again; the cost is a `voyage` line on the `boundary`
 cost row and `--cap-usd` stops it. An append to a `segmenter` bonfire writes each new session as new Sagas and continues
 the numbering.
 
 Under both policies the `write` stage stores on every Saga its centroid: `centroid_embedding` (L2-normalised mean of the
-messages' voyage-3 vectors), `centroid_model` (`voyage-3/document`) and `centroid_messages`. The vectors come from the
+messages' voyage-4 vectors), `centroid_model` (`voyage-4/document`) and `centroid_messages`. The vectors come from the
 shared cache; only missing texts are embedded, as a `voyage` line on the write's cost row. Nothing reads the centroids yet.
 
 ### Entity keying and kinds
@@ -261,17 +261,17 @@ resumed on the port it started with.
 
 ## 7. Where the paid providers are called
 
-Two external services are used. OpenRouter serves the Jev decision requests of the paid stages (the build sends no chat completions) and the chat completions of
+One external service is called, OpenRouter, on one key. It serves the Jev decision requests of the paid stages (the build sends no chat completions) and the chat completions of
 `mk ask`. A request is canonicalised and hashed, and the ledger shard keeps the request and the response, which is what makes a
-resume free. Voyage AI embeds:
+resume free. It also serves the embeddings, which are Voyage AI's `voyage-4` (until 2.2 the kernel called Voyage directly, with `voyage-3` and a key of its own). Embedded are:
 
 - the conversation's messages in `events`, which embeds them to cut the conversation into segments, through the stage's own
   cache (`logs/10-events-voyage-cache.json`): only a message that is not in it is sent, and without a key such a message stops
   the stage. `--embedding-cache` does not serve this stage;
 - the graph's search keys (`write`, `rewrite`, `index`) through
   `pipeline.embed.embedder`. For these three stages `--embedding-cache` supplies vectors: a cached text is never sent, and a
-  text the cache lacks goes to Voyage only when a key is set (without one the stage stops);
-- the query in `mk ask`, which reads its cached query vectors and calls Voyage only with `--allow-paid`.
+  text the cache lacks is sent only when the key is set (without it the stage stops);
+- the query in `mk ask`, which reads its cached query vectors and sends the query only with `--allow-paid`.
 
 All of these carry conversation text: `events` sends the messages themselves. The models are constants next to the senders that use them, not configuration.
 

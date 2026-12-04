@@ -11,7 +11,7 @@ The frozen bodies are ``_events_core`` / ``_eventuality_ctx``. Rebindings replac
     stage cap is recorded, never a stop);
   * ``armed("events")`` / ``armed("ctx")`` -> ``ctx.prefetch.jev`` called by the frozen loop;
   * ``_run_main`` (argv swap + stdout capture) -> ``run_events`` / ``run_ctx`` return their result;
-  * Voyage (segment embeddings on a cache miss) -> ``cfg.voyage_api_key``, no ``docker exec``.
+  * Voyage (segment embeddings on a cache miss) -> ``cfg.openrouter_api_key``, no ``docker exec``.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from memory_kernel.pipeline.stages._common import gate, result
 if TYPE_CHECKING:
     from memory_kernel.pipeline.runner import Ctx
 
-#: voyage-3 list price per million tokens. The repo carries no price constant; recorded as an ASSUMED rate.
+#: voyage-4 per million tokens, as OpenRouter bills it (``embed.VOYAGE_USD_PER_M``).
 VOYAGE_USD_PER_M = 0.06
 GATE_FALLBACK_MAX = 0.40  # development conversation: 748/2946 = 25 percent
 CTX_SPEND_CAP_USD = 0.35  # The frozen ctx SPEND_CAP_USD (0.20) is rebound to this cap
@@ -107,7 +107,7 @@ def _run_events(ctx: Ctx, shard, out: Path, *, live: bool, plan: bool, prefetch=
         plan=plan,
         batcher=ctx.batcher,
         prefetch=prefetch,
-        voyage_api_key=cfg.voyage_api_key,
+        embed_api_key=cfg.openrouter_api_key,
         frozen_rolesets=forward["rolesets"] if forward else None,
     )
 

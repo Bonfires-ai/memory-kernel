@@ -1,4 +1,4 @@
-"""Saga centroids: every ``:Saga`` stores the L2-normalised mean of its messages' voyage-3 vectors.
+"""Saga centroids: every ``:Saga`` stores the L2-normalised mean of its messages' voyage-4 vectors.
 
 The vectors are the events stage's (``embed.TextVoyageCache``, keyed by ``embed.message_texts``), so a Saga lives in
 the same vector space as its messages. Stored as extra Saga properties (``centroid_embedding``, ``centroid_model``,
@@ -12,8 +12,8 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-#: The vector space of the centroid: the events stage's message vectors (voyage-3, input type document).
-CENTROID_MODEL = "voyage-3/document"
+#: The vector space of the centroid: the events stage's message vectors (voyage-4, input type document).
+CENTROID_MODEL = "voyage-4/document"
 #: The Saga properties a centroid adds (``write.SAGA_GROWS``: a grown Saga moves them).
 CENTROID_FIELDS = frozenset({"centroid_embedding", "centroid_model", "centroid_messages"})
 

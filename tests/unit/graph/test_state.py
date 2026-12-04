@@ -48,7 +48,7 @@ def test_new_episodic_rows_carry_the_state_props():
     assert ep["message_embedding"] == vectors[message_texts([record])[record["message_id"]]]
     assert (ep["order"], ep["chat"], ep["session"], ep["run"]) == (record["order"], "k2", 2, 1)
     assert ep["addressees"] == ["Ana"] and ep["text"] == record["text"]
-    assert ep["message_embedding_model"] == "voyage-3/document" and len(ep["message_text_sha256"]) == 64
+    assert ep["message_embedding_model"] == "voyage-4/document" and len(ep["message_text_sha256"]) == 64
     assert counts["episodic"] == 4 and counts["edges"] == len(rows["edges"])
 
 

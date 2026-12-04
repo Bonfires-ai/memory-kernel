@@ -52,8 +52,8 @@ def test_question_vector_lru_hits_without_disk(tmp_path, monkeypatch):
             return [[float(len(t))] for t in texts]
 
     monkeypatch.setattr("memory_kernel.graph.kg_writer.VoyageEmbedder", FakeVoyage)
-    one = Server(config(tmp_path, allow_paid=True, voyage_api_key="v"))
-    two = Server(config(tmp_path, allow_paid=True, voyage_api_key="v"))  # a swap: same key, same LRU
+    one = Server(config(tmp_path, allow_paid=True, openrouter_api_key="v"))
+    two = Server(config(tmp_path, allow_paid=True, openrouter_api_key="v"))  # a swap: same key, same LRU
     texts = [f"question {i}" for i in range(6)]
     jobs = [(s, t) for t in texts for s in (one, two)] + [(one, "same")] * 4
     out = race(lambda job: job[0].query_vector(job[1]), jobs)

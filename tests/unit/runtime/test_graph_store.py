@@ -11,7 +11,7 @@ import pytest
 
 from memory_kernel.graph.state import meta_props, meta_row
 from memory_kernel.runtime import graph_store
-from memory_kernel.runtime.constructions import CxnSpec, Standing
+from memory_kernel.runtime.constructions import CxnSpec, Standing, entrenched
 from memory_kernel.runtime.graph_store import WRITES, NarrowWriter
 from memory_kernel.runtime.lexicon import load_rolesets
 from memory_kernel.runtime.store import ConstructionStore, StoreError
@@ -368,6 +368,42 @@ def test_standing_counters_add_up_across_two_writers(neo4j_target):
         assert first.add_uses({"gone": (1, 0, 0)}) == {}
         second.remove_phrases([LIVE.id])
         assert first.phrases() == []
+
+
+@pytest.mark.needs_neo4j
+def test_choice_counters_add_up_across_two_writers_and_a_reopened_store_reads_them(neo4j_target):
+    """2.1 on a real graph: ``ADD_CHOICES`` adds to ``won`` / ``lost`` and leaves the other counters alone,
+    ``READ_PHRASES`` gives them back with a row's own ``score`` and ``affordance``, and a store opened afterwards
+    compiles on the score the choices give."""
+    scored = dataclasses.replace(LIVE, score=0.7)
+    rival = dataclasses.replace(LIVE, id="brew.d9.0", form=["steep ", X], affordance=["steep", "infuse"])
+    with _driver(neo4j_target) as d1, _driver(neo4j_target) as d2:
+        first, second = NarrowWriter(d1, neo4j_target.group), NarrowWriter(d2, neo4j_target.group)
+        first.put_phrases([scored, rival])
+        by_id = {p.id: p for p in second.phrases()}
+        assert by_id[scored.id].score == 0.7 and by_id[rival.id].score is None
+        assert by_id[rival.id].affordance == ["steep", "infuse"] and by_id[scored.id].affordance is None
+        assert (by_id[scored.id].standing.won, by_id[scored.id].standing.lost) == (0, 0)  # a node with no counter yet
+
+        first.add_uses({scored.id: (2, 1, 0)})
+        first.add_choices({scored.id: (2, 0), rival.id: (0, 1)})
+        stored = second.add_choices({scored.id: (1, 1)})[scored.id]
+        assert (stored.won, stored.lost) == (3, 1)
+        assert (stored.uses_ok, stored.uses_failed) == (2, 1)  # choices leave the uses as they were
+        after_use = first.add_uses({scored.id: (1, 0, 0)})[scored.id]
+        assert (after_use.won, after_use.lost, after_use.uses_ok) == (3, 1, 3)  # and uses leave the choices
+        assert first.add_choices({"gone": (1, 0)}) == {}
+        by_id = {p.id: p for p in first.phrases()}
+        assert by_id[scored.id].standing == after_use
+        assert (by_id[rival.id].standing.won, by_id[rival.id].standing.lost) == (0, 1)
+
+        store = ConstructionStore(second)  # the store over the graph: one more choice, in one write
+        counted = store.record_choices([(scored.id, rival.id)])
+        assert (counted[scored.id].standing.won, counted[rival.id].standing.lost) == (4, 2)
+        reopened = ConstructionStore(first)  # another process, or this one after a restart
+        assert entrenched(reopened.get(scored.id)) == pytest.approx(0.7 + 0.2 * (4 - 1) / (4 + 1 + 4))
+        assert entrenched(reopened.get(rival.id)) == pytest.approx(0.5 + 0.2 * (0 - 2) / (0 + 2 + 4))
+        assert reopened.get(scored.id).score == 0.7  # the row's own start is as written
 
 
 @pytest.mark.needs_neo4j

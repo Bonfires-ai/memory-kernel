@@ -7,8 +7,8 @@ it came from.
 route that asks, on a read-only Neo4j driver, with a limit per address (`DEMO_PER_MINUTE`, default 6) and a daily cap on
 paid questions (`DEMO_DAILY_QUESTIONS`, default 500). Answers are cached, so a repeated question is free.
 
-To run it on one server with Docker, point your domain at the server, set it in `Caddyfile`, and put `NEO4J_PASSWORD`,
-`OPENROUTER_API_KEY` and `VOYAGE_API_KEY` in `examples/demo/.env`. Then:
+To run it on one server with Docker, point your domain at the server, set it in `Caddyfile`, and put `NEO4J_PASSWORD` and
+`OPENROUTER_API_KEY` in `examples/demo/.env`. Then:
 
 To try it on your own machine first, skip the domain and start only the app: `compose.local.yml` serves it on
 <http://127.0.0.1:8081>, with no Caddy.

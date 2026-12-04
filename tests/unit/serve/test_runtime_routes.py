@@ -696,7 +696,7 @@ def test_recall_in_serve_asks_the_caches_only(tmp_path, factory):
 def test_a_cache_only_context_never_sends_even_when_serving_may_pay(tmp_path, monkeypatch):
     from memory_kernel.serve.answer import ServeConfig, ServeMiss, Server
 
-    cfg = ServeConfig(group="g", allow_paid=True, voyage_api_key="v", openrouter_api_key="o")
+    cfg = ServeConfig(group="g", allow_paid=True, openrouter_api_key="o")
     server = Server(cfg)
 
     def never(*args: Any, **kwargs: Any) -> Any:

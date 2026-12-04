@@ -7,6 +7,7 @@
     mk bonfire empty GROUP --rebuild --ops-uri URI                       (rebuild: delete a sealed group too; record -> seeding)
     mk bonfire release ID --ops-uri URI                                  (clear a lease that is not live)
     mk bonfire ceiling ID USD --ops-uri URI                              (set a bonfire's spend ceiling in kernel_ops)
+    mk bonfire reembed GROUP [--neo4j-uri URI]                           (embed a group's stored vectors again, after a model change)
     mk ask BONFIRE_ID "QUESTION" [--neo4j-uri U] [--neo4j-user U] [--json]
     mk serve [--neo4j-uri U] [--neo4j-user U] [--ops-uri URI] [--host H] [--port N] [--no-allow-paid]
                                                                       (warm per-bonfire context server over Neo4j; [serve] extra)
@@ -20,7 +21,7 @@
                                                                       (the warm capture slot: one engine + parser)
     mk slot status|stop --socket PATH
 
-This is the only place that reads the SECRETS of ``mk build``, ``mk ask`` and ``mk serve``: the OpenRouter and Voyage keys and the
+This is the only place that reads the SECRETS of ``mk build``, ``mk ask`` and ``mk serve``: the OpenRouter key and the
 Neo4j password are resolved here once and passed down inside ``BuildConfig`` / ``ServeConfig`` (a stage child gets them
 back through its own environment, see ``BuildConfig.from_json``). For every key the order is the process environment,
 then the explicit ``--secrets-from-container`` opt-in, then ``--env-file`` (a stale ``.env`` never beats a running
@@ -56,7 +57,6 @@ def _refuse(reason: str) -> int:
 
 SECRET_NAMES: dict[str, tuple[str, ...]] = {
     "openrouter_api_key": ("OPENROUTER_API_KEY",),
-    "voyage_api_key": ("VOYAGE_API_KEY",),
     "neo4j_password": ("NEO4J_PASSWORD",),
 }
 
@@ -198,7 +198,6 @@ def build_config(args: argparse.Namespace, *, sources_out: dict[str, str | None]
         cap_usd=args.cap_usd,
         jev_concurrency=args.jev_concurrency,
         openrouter_api_key=secrets.values["openrouter_api_key"],
-        voyage_api_key=secrets.values["voyage_api_key"],
         engine_port=args.engine_port,
         capture_shards=args.capture_shards,
         engine_binary=opt(args.engine_binary),
@@ -402,6 +401,42 @@ def cmd_bonfire_empty(args: argparse.Namespace) -> int:
     except (ValueError, OSError) as exc:  # BonfireError is a ValueError
         return _refuse(f"{type(exc).__name__}: {exc}" if isinstance(exc, OSError) else str(exc))
     print(json.dumps({"group": args.group, "removed_nodes": removed, "rebuild": args.rebuild}, sort_keys=True))
+    return 0
+
+
+def cmd_bonfire_reembed(args: argparse.Namespace) -> int:
+    """Embed GROUP's stored vectors again with the embedding model in force (``pipeline.reembed``)."""
+    import asyncio
+
+    from neo4j import AsyncGraphDatabase
+    from neo4j.exceptions import DriverError, Neo4jError
+
+    from memory_kernel.graph.kg_writer import VoyageEmbedder
+    from memory_kernel.pipeline import embed, reembed
+    from memory_kernel.search.kg_index import IndexModelMismatch, IndexStale
+
+    secrets = resolve_secrets(env_file=None, container=None).values
+    if secrets["neo4j_password"] is None:
+        return _refuse("no Neo4j password configured (NEO4J_PASSWORD)")
+    if secrets["openrouter_api_key"] is None:
+        return _refuse("no OpenRouter key configured (OPENROUTER_API_KEY): the embeddings go through it")
+    embedder = VoyageEmbedder(secrets["openrouter_api_key"], input_type="document")
+
+    async def run() -> dict:
+        driver = AsyncGraphDatabase.driver(args.neo4j_uri, auth=(args.neo4j_user, secrets["neo4j_password"]))
+        try:
+            return await reembed.reembed_group(driver, args.group, embedder, force=args.force)
+        finally:
+            await driver.close()
+
+    try:
+        out = asyncio.run(run())
+    except (Neo4jError, DriverError) as exc:
+        return _refuse(neo4j_refusal(exc, uri=args.neo4j_uri, user=args.neo4j_user))
+    except (ValueError, IndexStale, IndexModelMismatch, OSError) as exc:  # ReembedRefused is a ValueError
+        return _refuse(f"{type(exc).__name__}: {exc}" if isinstance(exc, OSError) else str(exc))
+    spend = {"voyage_tokens": embedder.tokens, "voyage_requests": embedder.requests}
+    print(json.dumps(out | spend | {"voyage_usd": embed.voyage_usd(embedder.tokens)}, sort_keys=True))
     return 0
 
 
@@ -999,7 +1034,7 @@ def parser() -> argparse.ArgumentParser:
         choices=BOUNDARY_POLICIES,
         default="walk",
         help="how episodes are cut: walk = the Jev topic walk (default); segmenter = embedding cuts per session, no "
-        "Jev (needs VOYAGE_API_KEY). An append inherits the bonfire's value",
+        "Jev (needs OPENROUTER_API_KEY). An append inherits the bonfire's value",
     )
     b.add_argument(
         "--referents",
@@ -1086,8 +1121,9 @@ def parser() -> argparse.ArgumentParser:
         "--embedding-cache",
         default=None,
         help="mk-embedding-cache/v1 JSON (text sha -> vector) in front of the Voyage embedder of write, rewrite and "
-        "index; a miss goes to Voyage when a key is set, and without one it stops the stage with EmbeddingMiss. The "
-        "events stage does not read it (it needs a Voyage key or its own cache file under logs/)",
+        "index; a miss goes to Voyage (through OpenRouter) when the OpenRouter key is set, and without it stops the "
+        "stage with EmbeddingMiss. The events stage does not read it (it needs the OpenRouter key or its own cache "
+        "file under logs/)",
     )
     b.add_argument("--neo4j-uri", default="bolt://localhost:7687")
     b.add_argument("--neo4j-user", default="neo4j")
@@ -1269,7 +1305,7 @@ def parser() -> argparse.ArgumentParser:
     ap.set_defaults(func=cmd_append)
 
     bf = sub.add_parser("bonfire", help="manage a bonfire's Neo4j group and spend ceiling (kernel 2.0)")
-    bf_sub = bf.add_subparsers(dest="bonfire_cmd", required=True, metavar="{empty,ceiling,release}")
+    bf_sub = bf.add_subparsers(dest="bonfire_cmd", required=True, metavar="{empty,ceiling,release,reembed}")
     be = bf_sub.add_parser(
         "empty",
         help="kernel 2.0: delete every node and edge of GROUP, in batches (refused when it has a BonfireMeta)",
@@ -1305,6 +1341,21 @@ def parser() -> argparse.ArgumentParser:
         help=f"the kernel_ops MongoDB address (default: ${OPS_URI_ENV}; set that variable for a URI with credentials)",
     )
     br.set_defaults(func=cmd_bonfire_release)
+
+    bm = bf_sub.add_parser(
+        "reembed",
+        help="embed GROUP's stored vectors again with the embedding model in force",
+        description="After a change of embedding model (kernel 2.2: voyage-3 to voyage-4), search refuses a group "
+        "whose vectors the older model made. This embeds again, from the text the graph holds, every entity name, "
+        "fact, message, episode centroid and search key of GROUP, and checks that the index loads. A group that is "
+        "already current is left alone. Run it while no append to the group is running. The Neo4j password comes "
+        "from NEO4J_PASSWORD and the key from OPENROUTER_API_KEY.",
+    )
+    bm.add_argument("group")
+    bm.add_argument("--neo4j-uri", default="bolt://localhost:7687")
+    bm.add_argument("--neo4j-user", default="neo4j")
+    bm.add_argument("--force", action="store_true", help="embed again even when every search key is current")
+    bm.set_defaults(func=cmd_bonfire_reembed)
 
     bc = bf_sub.add_parser(
         "ceiling",

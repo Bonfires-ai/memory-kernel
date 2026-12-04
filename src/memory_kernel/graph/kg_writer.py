@@ -84,9 +84,13 @@ SUMMARY_APPEND = (
 )
 #: The stored summary fields ``append_summary`` reads (``_stored_summaries``).
 _SUMMARY_FIELDS = ("summary", "summary_sources", "summary_line_ids", "summary_line_texts", "summary_identity_line_ids")
-#: Pinned embedder for message and fact search keys (``VoyageEmbedder`` defaults).
-KEY_EMBED_MODEL = "voyage-3"
+#: Pinned embedder for message and fact search keys (``VoyageEmbedder`` defaults): Voyage's voyage-4, stamped on
+#: every stored search key (``kg_index.model_tag``). Until 2.2 this was voyage-3; the two are the same length and
+#: unrelated, so a group embedded with the other one is refused by search until ``mk bonfire reembed`` has run.
+KEY_EMBED_MODEL = "voyage-4"
 KEY_EMBED_DIM = 1024
+#: The publisher prefix OpenRouter lists Voyage's models under (``mongodb/voyage-4``).
+EMBED_PUBLISHER = "mongodb"
 
 #: The index set a Graphiti-compatible graph expects, plus a uuid index on each of the kernel's own edge types (the
 #: writer looks every edge up by type and uuid: ``_foreign``, ``_already_embedded``, ``read_rows``); no vector index
@@ -660,14 +664,16 @@ async def read_group(driver, group_id: str) -> tuple[list[dict], list[dict]]:
 
 
 class VoyageEmbedder:
-    """Voyage embeddings over HTTP with retry and token counting; the key is held privately and never logged.
+    """Voyage embeddings through OpenRouter's ``POST /api/v1/embeddings``, with retry and token counting; the key (the
+    OpenRouter key the paid stages already use) is held privately and never logged.
 
     Satisfies the embedder protocol the retrieval index expects (async ``create`` / ``create_batch``); the synchronous ``__call__``
     and ``embed`` take a list of texts. ``input_type`` is "document" for keys and "query" for questions; ``None``
-    omits it from the request.
+    omits it from the request. ``model`` is Voyage's own name (``voyage-4``), the one stored vectors are stamped
+    with; the request names it as OpenRouter lists it (``mongodb/voyage-4``).
     """
 
-    URL = "https://api.voyageai.com/v1/embeddings"
+    URL = "https://openrouter.ai/api/v1/embeddings"
 
     def __init__(self, api_key: str, *, model: str = KEY_EMBED_MODEL, input_type: str | None = "document") -> None:
         import httpx
@@ -680,7 +686,7 @@ class VoyageEmbedder:
         self.requests = 0
 
     def __call__(self, texts: list[str]) -> list[list[float]]:
-        payload: dict[str, Any] = {"input": list(texts), "model": self.model}
+        payload: dict[str, Any] = {"input": list(texts), "model": f"{EMBED_PUBLISHER}/{self.model}"}
         if self.input_type is not None:
             payload["input_type"] = self.input_type
         for attempt in range(6):
@@ -690,11 +696,16 @@ class VoyageEmbedder:
                 continue
             resp.raise_for_status()
             body = resp.json()
+            if not isinstance(body.get("data"), list):  # OpenRouter can answer 200 with an error document
+                error = body.get("error") if isinstance(body.get("error"), dict) else {}
+                raise RuntimeError(f"embedding request refused: {error.get('code')} {error.get('message')}")
             self.requests += 1
-            self.tokens += int(body["usage"]["total_tokens"])
+            self.tokens += int((body.get("usage") or {}).get("total_tokens") or 0)
             data = sorted(body["data"], key=lambda d: d["index"])
+            if len(data) != len(texts):
+                raise RuntimeError(f"embedding reply holds {len(data)} vectors for {len(texts)} texts")
             return [d["embedding"] for d in data]
-        raise RuntimeError(f"voyage request failed after retries (status {resp.status_code})")
+        raise RuntimeError(f"embedding request failed after retries (status {resp.status_code})")
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         return self(list(texts))

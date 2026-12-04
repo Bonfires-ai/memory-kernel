@@ -38,8 +38,8 @@ mk setup --check
 The later stages need the engine, the frames, the models, the WordNet corpus and the parser (see the README). `mk setup --check`
 lists everything that is missing; a build is refused at preflight, before any stage runs, only for what the stages it would
 run need, so `mk setup --check` may exit 1 and a short build still run: `--through select` needs nothing, `--through boundary` needs the WordNet corpus and the grammar image (and an OpenRouter key
-when it runs), `--through capture` adds the engine binary and the parser, and `--through events` the frames and a Voyage key or its cache (the stage embeds the messages); `--through build_dry`, the
-default, needs nothing more. `--through write` adds an embedding source (the Voyage key or `--embedding-cache`, which `events` does not read) and Neo4j:
+when it runs), `--through capture` adds the engine binary and the parser, and `--through events` the frames and the OpenRouter key or the stage's cache (it embeds the messages); `--through build_dry`, the
+default, needs nothing more. `--through write` adds an embedding source (the OpenRouter key or `--embedding-cache`, which `events` does not read) and Neo4j:
 the password, a server that answers and an empty group.
 
 ## 4. Seed a bonfire
@@ -47,8 +47,7 @@ the password, a server that answers and an empty group.
 ```bash
 export NEO4J_PASSWORD='choose-a-password'
 export MK_OPS_URI='mongodb://localhost:27017'
-export OPENROUTER_API_KEY=...        # paid stages
-export VOYAGE_API_KEY=...            # message, graph and query embeddings
+export OPENROUTER_API_KEY=...        # paid stages, and the message, graph and query embeddings
 docker compose -f examples/docker-compose.yml up -d --wait
 mk build examples/synthetic_dialogue.json --workdir work --group example-dialogue --purpose-file examples/purpose.txt --seed
 ```

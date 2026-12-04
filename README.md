@@ -18,7 +18,7 @@ Saga boundaries (walk or segmenter), picks and eventuality, rather than by embed
 
 ## Quickstart
 
-On Linux x86_64 with Python 3.12 and Docker, with an OpenRouter key and a Voyage AI key. This builds the shipped sample,
+On Linux x86_64 with Python 3.12 and Docker, with an OpenRouter key. This builds the shipped sample,
 an invented conversation of 24 messages, and asks it a question. The build takes about five minutes on a 16-thread
 machine and costs about one cent.
 
@@ -31,7 +31,6 @@ mk setup
 export NEO4J_PASSWORD='choose-a-password'
 export MK_OPS_URI='mongodb://localhost:27017'
 export OPENROUTER_API_KEY=...
-export VOYAGE_API_KEY=...
 docker compose -f examples/docker-compose.yml up -d --wait
 
 mk build examples/synthetic_dialogue.json --workdir work --group example-dialogue \
@@ -46,11 +45,11 @@ The answer is "A telescope". [examples/README.md](examples/README.md) walks thro
 - Linux x86_64 and Python 3.12 or newer. `mk setup` pins binaries for that platform only.
 - A Neo4j 5 server for the graph and a MongoDB server for each bonfire's spend and append lease
   ([examples/docker-compose.yml](examples/docker-compose.yml) starts both).
-- API keys for the paid stages (see [Providers and cost](#providers-and-cost)). Only `select` needs no key, no runtime data and no
-  Neo4j: every later stage, up to the dry run, can send paid requests. A missing OpenRouter key stops the build at the first
-  stage that sends one (`boundary`). A build without a Voyage key is refused at preflight, before any stage runs, when
+- An OpenRouter key for the paid stages (see [Providers and cost](#providers-and-cost)). Only `select` needs no key, no runtime data and no
+  Neo4j: every later stage, up to the dry run, can send paid requests. A build without the key is refused at preflight, before any stage runs, when
   a stage that embeds text is pending without the cache it reads: `events` without its own cache file, and `write`,
-  `rewrite` or `index` without `--embedding-cache`. `sanity` writes a receipt and embeds nothing.
+  `rewrite` or `index` without `--embedding-cache`. Otherwise a missing key stops the build at the first stage that
+  sends a request (`boundary`). `sanity` writes a receipt and embeds nothing.
 - Disk space for the runtime data and the Python packages (torch, for the `parser` extra, is large).
 
 ## Install
@@ -127,9 +126,9 @@ variable for an address with credentials: a command line is visible to other use
 The paid stages send message text to external services. Read this before you point `mk` at private data.
 
 - **Decisions** (the Jev requests of the paid build stages, and the answer call of `mk ask`) go through OpenRouter. Set `OPENROUTER_API_KEY`.
-- **Embeddings** go to Voyage AI: the conversation's messages in the `events` stage (it embeds them to cut the
+- **Embeddings** are Voyage AI's `voyage-4`, sent through OpenRouter on the same key: the conversation's messages in the `events` stage (it embeds them to cut the
   conversation into segments), the graph's search keys (`write`, `rewrite`, `index`) and the query in `mk ask`. `sanity`
-  writes a receipt and embeds nothing. Set `VOYAGE_API_KEY`.
+  writes a receipt and embeds nothing. There is no separate embedding key (until 2.2 there was, `VOYAGE_API_KEY`).
   - `events` keeps its own cache, `logs/10-events-voyage-cache.json` under the conversation root, and sends only the
     messages that are not in it.
   - For `write`, `rewrite` and `index` you can pass `--embedding-cache FILE` (a text-sha to vector JSON): a cached
@@ -140,6 +139,13 @@ The paid stages send message text to external services. Read this before you poi
   A build is refused at preflight when one of those build stages is pending and it has neither the key nor the cache that
   stage reads. The cache is checked for presence only: a text it lacks still stops the stage when it runs, unless the key
   is set.
+- **A bonfire built before 2.2 must be embedded again.** Its stored vectors are `voyage-3`'s; `voyage-4`'s are the same
+  length and unrelated to them. Search refuses such a bonfire (`IndexModelMismatch`) until
+  `mk bonfire reembed GROUP` has run: it embeds again, from the text the graph holds, every entity name, fact, message,
+  Saga centroid and search key, and checks that the index loads. It needs `NEO4J_PASSWORD` and `OPENROUTER_API_KEY`,
+  costs what embedding the bonfire's text once costs (about $0.06 per million tokens), leaves a bonfire that is already
+  current alone, and can be run again after a failure. Run it while no append to the bonfire is running; a serving
+  process opens the bonfire again by itself.
 - **The models are fixed by the package**, not read from a config file: the build's request builders and the answer step
   name their models in code. To use a different provider or model you change the code.
 
@@ -229,7 +235,7 @@ instead (see Spend).
 - `--boundary {walk,segmenter}` (default `walk`): how episodes are cut. `walk` is the Jev topic walk, unchanged by
   1.3 and the right choice for chats; `segmenter` is for talks and documents: it cuts each session by embedding (a
   target of 60 messages per episode, a ceiling of 150, time gaps of 12 hours kept), sends no Jev request, and needs
-  `VOYAGE_API_KEY` (its Voyage spend is a line on the `boundary` stage's cost row, under `--cap-usd`). A `walk` build
+  `OPENROUTER_API_KEY` (its Voyage spend is a line on the `boundary` stage's cost row, under `--cap-usd`). A `walk` build
   records no `boundary_policy` in `logs/mk/build-config.json`. An append inherits the bonfire's value; on a `segmenter`
   bonfire each appended session becomes new Sagas and the numbering continues.
 - `--referents {phrase,structure}` (default `structure`): how entities are keyed. `structure` keys referring cores,
@@ -403,9 +409,9 @@ the stored evidence and replaces a stale kind label on the stored entity. `phras
 ### Saga centroids
 
 Under both boundary policies every Saga written carries three properties: `centroid_embedding` (the L2-normalised mean
-of its messages' voyage-3 vectors, a list of floats), `centroid_model` (`"voyage-3/document"`) and `centroid_messages`
+of its messages' voyage-4 vectors, a list of floats), `centroid_model` (`"voyage-4/document"`) and `centroid_messages`
 (the number of messages averaged). They are computed at write from the stage's Voyage cache; the write embeds only the
-texts the cache lacks (a few cents at most, as a `voyage` line on the write's cost row) and so needs `VOYAGE_API_KEY` for those. Nothing reads
+texts the cache lacks (a few cents at most, as a `voyage` line on the write's cost row) and so needs `OPENROUTER_API_KEY` for those. Nothing reads
 the centroids yet: they change no answer.
 
 ## Alias join
@@ -719,7 +725,7 @@ prints, as JSON, which stages are done, pending or stopped, what has been spent,
   (default 9801, `--parser-port`), uses it for the `capture` stage, and stops it. `--parser-url` points at an external
   parser instead; a parser that is not on this machine is refused unless you pass `--allow-remote-parser`, because message
   text would then leave the machine.
-- The paid stages send message text to OpenRouter and Voyage AI (see above). No message text leaves the machine otherwise; what
+- The paid stages send message text to OpenRouter, which passes the text to embed on to Voyage AI's model (see above). No message text leaves the machine otherwise; what
   does is what `mk setup` downloads and, when the tiktoken file has not been set up and the network is open, the tokenizer
   library's own download of its vocabulary file (no message text is sent; `mk setup --component tiktoken` avoids it).
 - Secrets are never printed and never written to a build's files; a stage child receives them through its environment.

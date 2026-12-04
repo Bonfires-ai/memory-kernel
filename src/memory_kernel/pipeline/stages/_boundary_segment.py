@@ -3,7 +3,7 @@
 The ``walk`` policy (``_boundary_walk``) asks Jev at every same-day arrival whether a new topic starts. Under
 ``segmenter`` there is no Jev call and no ledger reservation: each session (a talk, a document) goes to
 ``MemoryKernelCentroidTimestampBoundaryService`` in long-form mode (``LongForm``: a length-scaled segment cap, a hard
-episode ceiling, no smart mask), which cuts on time gaps, topic-shift peaks and centroid splits over voyage-3 vectors.
+episode ceiling, no smart mask), which cuts on time gaps, topic-shift peaks and centroid splits over voyage-4 vectors.
 The vectors come through the events stage's ``{text: vector}`` cache (``embed.TextVoyageCache``) for exactly the
 strings that stage embeds (``embed.message_texts``), so a resume re-embeds nothing and events later hits the cache.
 

@@ -496,7 +496,7 @@ def test_serve_writes_no_file(tmp_path, monkeypatch, registry):
 
     class FakeVoyage:
         def __init__(self, key: str, input_type: str) -> None:
-            assert key == "voyage-key" and input_type == "query"
+            assert key == "openrouter-key" and input_type == "query"  # the one key: embeddings go through it
 
         def __call__(self, texts: list[str]) -> list[list[float]]:
             sent.extend(texts)
@@ -538,7 +538,6 @@ def test_serve_writes_no_file(tmp_path, monkeypatch, registry):
         registry,
         serve_cfg_overrides={
             "allow_paid": True,
-            "voyage_api_key": "voyage-key",
             "openrouter_api_key": "openrouter-key",
         },
     )

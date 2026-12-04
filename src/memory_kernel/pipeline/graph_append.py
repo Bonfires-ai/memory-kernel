@@ -36,6 +36,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from memory_kernel.graph.state import MESSAGE_EMBEDDING_MODEL
 from memory_kernel.graph.state_read import StateRows, chain_from_rows, read_meta, read_state_rows
 from memory_kernel.graph.tx import transaction
 from memory_kernel.ops.base import KernelOps, LeaseKeeper
@@ -73,7 +74,8 @@ VOYAGE_CACHE = f"embeddings/{EVENTS_VOYAGE_CACHE}"
 _NEO4J_DEFAULTS = {"neo4j_uri": "bolt://localhost:7687", "neo4j_user": "neo4j", "neo4j_password": None}
 _SEED_VECTORS = (
     "MATCH (e:Episodic {group_id: $g}) WHERE e.message_id IN $ids OR e.uuid IN $uuids "
-    "RETURN e.source_row_json AS row, e.message_embedding AS vector, e.message_text_sha256 AS sha"
+    "RETURN e.source_row_json AS row, e.message_embedding AS vector, e.message_text_sha256 AS sha, "
+    "e.message_embedding_model AS model"
 )
 
 
@@ -135,14 +137,17 @@ async def read_world(driver: Any, group: str) -> World:
         seed: list[tuple[dict, list[float], str | None]] = []
         async with tx.session() as s:
             async for rec in await s.run(_SEED_VECTORS, g=group, ids=ids, uuids=uuids):
-                if rec["vector"] is not None and rec["row"] is not None:
+                # a vector of another model is left out (the events stage embeds that text again): the stored and
+                # the new session's vectors are compared, and two models' vectors are unrelated
+                if rec["vector"] is not None and rec["row"] is not None and rec["model"] == MESSAGE_EMBEDDING_MODEL:
                     seed.append((json.loads(rec["row"]), list(rec["vector"]), rec["sha"]))
     return World(rows, chain, seed)
 
 
 def seeded_cache(seed: list[tuple[dict, list[float], str | None]]) -> dict[str, list[float]]:
     """The events stage's Voyage cache (``{text: vector}``) seeded from the stored vectors (``World.seed``): the text is
-    the string the events stage embeds (``embed.message_texts``), kept only when the stored text sha256 matches it."""
+    the string the events stage embeds (``embed.message_texts``), kept only when the stored text sha256 matches it.
+    ``read_world`` seeds only vectors of the embedding model in force (``state.MESSAGE_EMBEDDING_MODEL``)."""
     cache: dict[str, list[float]] = {}
     for row, vector, sha in seed:
         text = embed.message_texts([row])[row["message_id"]]

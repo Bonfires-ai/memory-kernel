@@ -6,7 +6,7 @@ or changes anything.
 
     DEMO_BONFIRE=example-dialogue NEO4J_URI=bolt://localhost:7687 uvicorn app:app --app-dir examples/demo
 
-The secrets (NEO4J_PASSWORD, OPENROUTER_API_KEY, VOYAGE_API_KEY) come from the environment.
+The secrets (NEO4J_PASSWORD, OPENROUTER_API_KEY) come from the environment.
 """
 
 from __future__ import annotations

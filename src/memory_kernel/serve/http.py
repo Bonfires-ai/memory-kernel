@@ -136,7 +136,7 @@ ENGINE = "kernel"
 OPEN_BACKOFF_S = 60.0
 #: the reason of a cache-only context (``Pool.context(paid=False)``) that missed the caches
 NO_CACHED_CONTEXT = "no cached context"
-SECRET_FIELDS = ("neo4j_password", "openrouter_api_key", "voyage_api_key")
+SECRET_FIELDS = ("neo4j_password", "openrouter_api_key")
 REDACTED = "<redacted>"
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 #: seconds before the warm-up tries again an open that could not connect, doubled after each try up to the cap

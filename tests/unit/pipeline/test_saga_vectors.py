@@ -13,7 +13,7 @@ def test_saga_centroid_is_the_normalised_mean_and_grows_whole():
 
     first = saga_centroids({"e1": ["m1", "m2"]}, texts, cache)["e1"]
     assert [round(x, 4) for x in first["centroid_embedding"]] == [0.7071, 0.7071]
-    assert first["centroid_messages"] == 2 and first["centroid_model"] == CENTROID_MODEL == "voyage-3/document"
+    assert first["centroid_messages"] == 2 and first["centroid_model"] == CENTROID_MODEL == "voyage-4/document"
 
     # a growth: the reused Saga's prior messages (m1, m2) and this run's (m3), recomputed whole
     grown = saga_centroids({"e1": ["m1", "m2", "m3"]}, texts, cache)["e1"]

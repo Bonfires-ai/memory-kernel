@@ -122,7 +122,6 @@ class ServeConfig:
     # secrets: never in the repr (a logged config must not carry them)
     neo4j_password: str | None = field(default=None, repr=False)
     openrouter_api_key: str | None = field(default=None, repr=False)
-    voyage_api_key: str | None = field(default=None, repr=False)
     allow_paid: bool = False  # False = cache only: a miss raises ServeMiss and is recorded
     concurrency: int = 4
     #: the bonfire's ``BonfireMeta.query_cache_key``: question vectors are cached per key, so bonfires of one build
@@ -353,11 +352,11 @@ class Server:
         if not (self.cfg.allow_paid and paid):
             self.misses.voyage.append(key[1])
             raise ServeMiss("query embedding cache miss and serving is cache-only (--allow-paid to send)")
-        if not self.cfg.voyage_api_key:
-            raise ValueError("no Voyage key configured")
+        if not self.cfg.openrouter_api_key:
+            raise ValueError("no OpenRouter key configured (the query embedding goes through it)")
         from memory_kernel.graph.kg_writer import VoyageEmbedder
 
-        vector = list(VoyageEmbedder(self.cfg.voyage_api_key, input_type="query")([text])[0])
+        vector = list(VoyageEmbedder(self.cfg.openrouter_api_key, input_type="query")([text])[0])
         _vector_put(key, vector)
         return vector
 

@@ -318,6 +318,27 @@ def test_voyage_cache_is_seeded_from_tail_embeddings(bf):
     assert expect.items() <= cache.items()  # the tails, and the chats' last episodes too
 
 
+def test_voyage_cache_skips_a_vector_of_another_embedding_model(bf):
+    """A stored vector of the model before (kernel 2.2: voyage-3) is not seeded: the events stage embeds that text
+    again, so the new session's vectors are never compared with another model's."""
+
+    async def go(driver: Any) -> None:
+        async with driver.session() as s:
+            await (
+                await s.run(
+                    "MATCH (e:Episodic {group_id: $g, message_id: 'b4'}) "
+                    "SET e.message_embedding_model = 'voyage-3/document'",
+                    g=bf.group,
+                )
+            ).consume()
+
+    neo(bf.target, go)
+    bf.append()
+    cache = bf.runs[0].cache
+    assert not set(message_texts(bf.chain.chats["k2"].tail).values()) & set(cache)
+    assert set(message_texts(bf.chain.chats["k1"].tail).values()) <= set(cache)  # the current model's are kept
+
+
 def test_voyage_cache_skips_a_vector_whose_text_changed(bf):
     async def go(driver: Any) -> None:
         async with driver.session() as s:

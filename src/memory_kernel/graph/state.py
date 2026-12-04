@@ -15,8 +15,8 @@ from typing import Any
 from memory_kernel.graph.g1_ids import content_uuid
 from memory_kernel.graph.g1_kinds import KindEvidence
 
-#: The model of an Episodic's ``message_embedding`` (the events cache's voyage-3 document vectors).
-MESSAGE_EMBEDDING_MODEL = "voyage-3/document"
+#: The model of an Episodic's ``message_embedding`` (the events cache's voyage-4 document vectors).
+MESSAGE_EMBEDDING_MODEL = "voyage-4/document"
 BONFIRE_SCHEMA = "mk-bonfire/v3"
 BOUNDARY_POLICY = "segmenter"
 HEAD, SUPPLIED = "kind_head_", "kind_supplied_"
@@ -188,7 +188,7 @@ def _secret_keys(value: Any) -> set[str]:
     from memory_kernel.serve.http import SECRET_FIELDS
 
     if isinstance(value, Mapping):
-        found = {k for k in value if k in SECRET_FIELDS}
+        found = {k for k in value if k in SECRET_FIELDS or k == "voyage_api_key"}  # a secret until kernel 2.2
         return found.union(*(_secret_keys(v) for v in value.values()))
     if isinstance(value, (list, tuple)):
         return set().union(*(_secret_keys(v) for v in value))

@@ -3,7 +3,7 @@
 Ported from a reference-harness module (unreached top-level definitions pruned). Differences: the module constants
 ROOT / VAULT / P / INPUTS / FRAME_DIRS / EXECUTION / CONTAINER are parameters (`root`, `frame_label`, `frame_dirs`,
 `inputs`, `shard`); `partition_question_wire` -> `batcher`; the OpenRouter key loader is gone (the shard's sender
-carries the key) and `_CachedVoyage` takes `voyage_api_key` instead of `docker exec`; `ask_eventuality` opens a
+carries the key) and `_CachedVoyage` takes the key instead of `docker exec`; `ask_eventuality` opens a
 `ledger.Shard` and takes the prefetch hook (`burn_aware` / `eventuality_wires` follow the reference harness's parallel
 prefetch); `main()` is `run_events` (returns its result; `write` always on; the `git rev-parse HEAD` subprocess is the
 `head` argument); `OCCURRENCE_RULE` is the frozen docstring's tail, verbatim, because it is sealed into
@@ -268,7 +268,7 @@ def messages_of(records):
     return out
 
 
-def run_segments(messages, cache_path, *, root, inputs, voyage_api_key):
+def run_segments(messages, cache_path, *, root, inputs, embed_api_key):
     import asyncio
 
     from memory_kernel.ingest.episode_boundary import MemoryKernelCentroidTimestampBoundaryService
@@ -278,7 +278,7 @@ def run_segments(messages, cache_path, *, root, inputs, voyage_api_key):
         if not sessions or sessions[-1][0]["session_id"] != m["session_id"]:
             sessions.append([])
         sessions[-1].append(m)
-    embedder = _CachedVoyage(cache_path, voyage_api_key)
+    embedder = _CachedVoyage(cache_path, embed_api_key)
     events = []
 
     async def progress(event):
@@ -292,7 +292,7 @@ def run_segments(messages, cache_path, *, root, inputs, voyage_api_key):
     archived = json.loads((Path(root) / inputs["archived_boundaries"]).read_bytes())["episode_by_message"]
     return {
         "service": "memory_kernel.ingest.episode_boundary.MemoryKernelCentroidTimestampBoundaryService",
-        "embedder": "voyage-3 (input_type=document) via kg_writer.VoyageEmbedder; key VOYAGE_API_KEY",
+        "embedder": "voyage-4 (input_type=document) via kg_writer.VoyageEmbedder, through OpenRouter; key OPENROUTER_API_KEY",
         "settings": settings,
         "stack_boundary_env": "none set (code defaults)",
         "sessions": len(sessions),
@@ -683,7 +683,7 @@ def run_events(
     plan,
     batcher,
     prefetch=None,
-    voyage_api_key=None,
+    embed_api_key=None,
     frozen_rolesets=None,
 ):
     """The events run as a returning function (no argv, no stdout capture).
@@ -706,7 +706,7 @@ def run_events(
     if plan:
         return plan_eventuality(inventory, batcher=batcher)
     messages = messages_of(records)
-    segments = run_segments(messages, voyage_cache, root=root, inputs=inputs, voyage_api_key=voyage_api_key)
+    segments = run_segments(messages, voyage_cache, root=root, inputs=inputs, embed_api_key=embed_api_key)
     segment_of = {m: s["index"] for s in segments["segments"] for m in s["message_ids"]}
     archived = segments["archived_partition"]["episode_by_message"]
     labels, spend = ask_eventuality(

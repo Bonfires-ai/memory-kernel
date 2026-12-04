@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.2.0 (2026-12-04)
+
+- **Embeddings go through OpenRouter, and the model is voyage-4.** The kernel called Voyage AI directly, with
+  `voyage-3` and a key of its own. It now sends every embedding (the messages, the graph's names, facts and search
+  keys, and the question of `mk ask`) to OpenRouter's embeddings endpoint as `mongodb/voyage-4`, on the OpenRouter key
+  the paid stages already use. The vectors keep their length (1024) and their document and query input types, and the
+  cost lines keep the name `voyage`.
+- **For callers: there is one key.** `VOYAGE_API_KEY` (and `MK_VOYAGE_API_KEY` for a stage child) is no longer read,
+  and `BuildConfig` and `ServeConfig` have no `voyage_api_key` field: passing one is an error. A stored
+  `build-config.json` that names it still loads. Where a build was refused at preflight for a missing Voyage key, it is
+  now refused for a missing OpenRouter key; the refusals name `OPENROUTER_API_KEY`.
+- **For operators: a bonfire built before 2.2 must be embedded again.** voyage-4 vectors are unrelated to voyage-3
+  ones, so search refuses a bonfire whose search keys carry the older model's stamp (`IndexModelMismatch`).
+  `mk bonfire reembed GROUP` embeds again, from the text the graph holds, every entity's name, every fact, every
+  message's vector (with its model stamp and text hash), every Saga centroid and every search key, then loads the
+  index once as serving does. The search keys go last, so a run that stops part-way leaves the bonfire refused, and
+  running it again finishes the work. A bonfire whose keys are all current is left alone unless `--force`. It prints
+  what it embedded and the tokens it spent; the spend is not added to the bonfire's `kernel_ops` record. It takes no
+  lease: run it while no append to the bonfire is running. In the library it is `pipeline.reembed.reembed_group`.
+- **An append never compares vectors of two models.** The append reads back the stored vectors of each chat's last
+  messages to place the new session; a vector stamped with another model is now left out and its text embedded again.
+- **An embedding cache names its model.** A `mk-embedding-cache/v1` file whose `model` is `voyage-3` is refused, as any
+  cache of another model was; a cache for 2.2 says `voyage-4`.
+
 ## 2.1.0 (2026-11-25)
 
 - **A grammar file installs whole or not at all.** A `kernel-grammar/v1` file is JSON: a `name`, `rows` (constructions

@@ -2,7 +2,7 @@
 
 The unit is the message. The index lives in the graph (``kg_index``: ``search_key*`` properties on ``:Episodic``); ``search_messages_v2``
 reads it and returns a ``SearchResult``. The recipe is the measured winner on the development conversation (R@10 .737, 119/152): a message's key is its content plus the
-plain facts and Event names it supports plus the names of the entities it mentions; the key is embedded (voyage-3
+plain facts and Event names it supports plus the names of the entities it mentions; the key is embedded (voyage-4
 document vectors) and a question vector ranks the keys by cosine. BM25, the label prior, personalized PageRank and a
 time boost all measured worse or equal and are gone.
 """
