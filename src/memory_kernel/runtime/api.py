@@ -118,6 +118,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import copy
 import inspect
 import json
@@ -137,7 +138,7 @@ from memory_kernel.graph.g1_names import PERSON
 from memory_kernel.graph.g1_nlp import parser_note
 from memory_kernel.runtime.base import reading_guard
 from memory_kernel.runtime.constructions import CxnSpec, spec_id
-from memory_kernel.runtime.engine import Reading, RuntimeEngine, RuntimeEngineError
+from memory_kernel.runtime.engine import Reading, Refused, Runaway, RuntimeEngine, RuntimeEngineError
 from memory_kernel.runtime.executor import VALUE_SPECS, Execution, SpanText, ToolStep, Turn, execute
 from memory_kernel.runtime.frames import (
     compositions,
@@ -194,6 +195,8 @@ def _outcome_of(plan: TurnPlan) -> Outcome:
 #: plans kept per runtime, and for how long after their last use (seconds)
 log = logging.getLogger("memory_kernel.runtime.api")
 MAX_PLANS = 256
+#: set while a ``plan(..., probe=True)`` runs (its task and its threads): the plan is neither kept nor recorded
+_PROBE: contextvars.ContextVar[bool] = contextvars.ContextVar("runtime_probe", default=False)
 PLAN_TTL = 15 * 60
 #: plans of the chat the turn window holds by default
 DEFAULT_WINDOW = 5
@@ -570,8 +573,11 @@ class Runtime:
         window: int = DEFAULT_WINDOW,
         committed: Sequence[Mapping[str, Any]] = (),
         context: Sequence[Mapping[str, Any]] = (),
+        probe: bool = False,
     ) -> TurnPlan:
-        """Read ``turn`` and run what may run (see the module docstring); ``window`` = how many of the chat's plans
+        """Read ``turn`` and run what may run (see the module docstring); ``probe`` (the changes reader's, default off):
+        the plan is not kept (no ``resume``, no place in the plan table or the chat's turn window), records no standing,
+        and an engine fault raises as with ``raise_engine_errors``; ``window`` = how many of the chat's plans
         the turn window holds; ``committed`` = effects already done in the world, ``{tool, args, value}`` each: a
         tool step with the same tool and (canonical JSON) arguments is resolved with that value and never issued;
         ``context`` = the open frames of the turn before (Frame JSON, ``frames.context_frames``): a turn that reads
@@ -584,7 +590,11 @@ class Runtime:
         except ValueError as exc:
             raise ValueError(f"context {exc}") from exc
         async with self._chat_lock(turn.chat_id):  # one turn of a chat at a time: the window sees every earlier one
-            return await self._plan(turn, window, done, open_frames)
+            token = _PROBE.set(probe)
+            try:
+                return await self._plan(turn, window, done, open_frames)
+            finally:
+                _PROBE.reset(token)
 
     async def _plan(
         self,
@@ -595,12 +605,21 @@ class Runtime:
     ) -> TurnPlan:
         plan_id = uuid.uuid4().hex
         turn = replace(turn, window=())  # the window is the runtime's, never the caller's
+        started = False
         try:
             await self._ensure_started()
+            started = True
             own, composed, composition, spent = await asyncio.to_thread(self._comprehend, turn, context)
         except RuntimeEngineError as exc:
-            if self.raise_engine_errors:
+            # a probe whose own read of the turn was refused or ran away read a turn that names nothing; every other
+            # fault (the grammar's load included) raises
+            names_nothing = _PROBE.get() and started and isinstance(exc, Refused | Runaway)
+            if self.raise_engine_errors or (_PROBE.get() and not names_nothing):
                 raise
+            if names_nothing:
+                log.info(
+                    "bonfire %s: a probe read of a turn was %s: it names nothing", self.bonfire_id, type(exc).__name__
+                )
             info = {"applied": [], "ms": None, "complete": False, "normalised": None, "root": None, "retried": False}
             # nothing read the turn, so nothing consumed it: the whole turn is left, as on every other unread path
             left = [turn.text.strip()] if turn.text.strip() else []
@@ -962,7 +981,7 @@ class Runtime:
     async def _end(self, record: _Plan) -> None:
         """Record the turn's outcome on its applied constructions, once (``store.record_uses``): the outcome of the
         plan as it now stands (``_outcome_of``)."""
-        if record.recorded or not record.uses or not self.record_standing or not record.standing:
+        if record.recorded or not record.uses or not self.record_standing or not record.standing or _PROBE.get():
             return
         record.recorded = True
         outcome = _outcome_of(record.plan)
@@ -1249,6 +1268,8 @@ class Runtime:
         return tuple(r.referent for r in self._window(chat_id, size))
 
     def _keep(self, record: _Plan) -> TurnPlan:
+        if _PROBE.get():  # a probe's plan is read once and gone
+            return record.plan
         with self._plans_lock:
             self._purge()
             if record.plan.plan_id not in self._plans:

@@ -186,6 +186,9 @@ CONSTRAINT_DDL: tuple[str, ...] = (
     "CREATE CONSTRAINT route_group_key IF NOT EXISTS FOR (n:Route) REQUIRE (n.group_id, n.key) IS UNIQUE",
     "CREATE CONSTRAINT taught_phrase_group_id IF NOT EXISTS FOR (n:TaughtPhrase) REQUIRE (n.group_id, n.id) IS UNIQUE",
     "CREATE CONSTRAINT bonfire_meta_group_id IF NOT EXISTS FOR (n:BonfireMeta) REQUIRE n.group_id IS UNIQUE",
+    "CREATE CONSTRAINT change_group_id IF NOT EXISTS FOR (n:Change) REQUIRE (n.group_id, n.id) IS UNIQUE",
+    "CREATE CONSTRAINT record_group_id IF NOT EXISTS FOR (n:Record) REQUIRE (n.group_id, n.id) IS UNIQUE",
+    "CREATE CONSTRAINT action_group_name IF NOT EXISTS FOR (n:Action) REQUIRE (n.group_id, n.name) IS UNIQUE",
 )
 #: The name each ``CONSTRAINT_DDL`` statement creates (the third word of the statement).
 CONSTRAINT_NAMES: tuple[str, ...] = tuple(ddl.split()[2] for ddl in CONSTRAINT_DDL)

@@ -1,0 +1,226 @@
+{
+ "plan": {
+  "answer": null,
+  "answer_shape": null,
+  "bonfire_id": "bonfire-fixture",
+  "diagnostics": [],
+  "failure": null,
+  "frames": [
+   {
+    "analysis": 0,
+    "complete": true,
+    "composed_with": null,
+    "construction": "card.sponsor.0",
+    "kind": "tool",
+    "name": "sponsor",
+    "roles": {
+     "sponsor": "Zeta Labs will not",
+     "target": "closing party"
+    }
+   }
+  ],
+  "hand": [
+   {
+    "id": "card.sponsor.0",
+    "kind": "hand",
+    "maker": "hand",
+    "rules": [
+     "procedure(?card-proc ? sponsor)",
+     "seq(?card-proc, 1, ?card-step1)",
+     "sponsor(?card-step1 ? ?sponsor, ?target)"
+    ],
+    "standing": {
+     "confirmed": 0,
+     "uses_failed": 0,
+     "uses_ok": 0,
+     "uses_world": 0
+    },
+    "unit": "root"
+   },
+   {
+    "id": "np-the",
+    "kind": "base",
+    "maker": "base",
+    "rules": [
+     "definite(?x)",
+     "name-span(?x ? ?l, ?r)"
+    ],
+    "standing": {
+     "confirmed": 0,
+     "uses_failed": 0,
+     "uses_ok": 0,
+     "uses_world": 0
+    },
+    "unit": "filler"
+   },
+   {
+    "id": "np-bare",
+    "kind": "base",
+    "maker": "base",
+    "rules": [
+     "name-span(?x ? ?l, ?r)"
+    ],
+    "standing": {
+     "confirmed": 0,
+     "uses_failed": 0,
+     "uses_ok": 0,
+     "uses_world": 0
+    },
+    "unit": "filler"
+   }
+  ],
+  "left": [],
+  "licence": [
+   {
+    "needs_confirmation": true,
+    "reads": [],
+    "side_effect": true,
+    "tool": "sponsor",
+    "writes": []
+   }
+  ],
+  "memory_results": {
+   "?card-proc-1": "sponsor",
+   "?sponsor-1": "Zeta Labs will not",
+   "?target-1": "closing party"
+  },
+  "plan_id": "plan-negated_sponsor",
+  "program": [
+   [
+    "definite",
+    "?target-1"
+   ],
+   [
+    "name-span",
+    "?target-1",
+    31,
+    48
+   ],
+   [
+    "procedure",
+    "?card-proc-1",
+    "sponsor"
+   ],
+   [
+    "seq",
+    "?card-proc-1",
+    1,
+    "?card-step1-1"
+   ],
+   [
+    "sponsor",
+    "?card-step1-1",
+    "?sponsor-1",
+    "?target-1"
+   ],
+   [
+    "name-span",
+    "?sponsor-1",
+    2,
+    20
+   ]
+  ],
+  "reading": {
+   "applied": [
+    "card.sponsor.0#v1",
+    "np-the",
+    "np-bare"
+   ],
+   "complete": true,
+   "ms": 12.213,
+   "normalised": "? zeta labs will not ?sponsor? the closing party ?",
+   "retried": false,
+   "root": "card.sponsor.0"
+  },
+  "status": "needs_tools",
+  "tool_steps": [
+   {
+    "actor": "Ana",
+    "args": {
+     "sponsor": "Zeta Labs will not",
+     "target": "closing party"
+    },
+    "checks": [],
+    "needs_confirmation": true,
+    "side_effect": true,
+    "step_id": "3540135238b541e6a2ba25fa058afa1d:4:0",
+    "tool": "sponsor"
+   }
+  ],
+  "trace": {
+   "comprehension_ms": 12.213,
+   "execution_ms": 0.38744099947507493,
+   "queries": [],
+   "steps": [
+    {
+     "args": {
+      "left": 31,
+      "right": 48
+     },
+     "ms": 0.0296199996228097,
+     "ok": true,
+     "op": "name-span",
+     "out": "closing party",
+     "reused": false
+    },
+    {
+     "args": {
+      "referent": "closing party"
+     },
+     "ms": 0.003864999598590657,
+     "ok": true,
+     "op": "definite",
+     "out": null,
+     "reused": false
+    },
+    {
+     "args": {
+      "name": "sponsor"
+     },
+     "ms": 0.003445999027462676,
+     "ok": true,
+     "op": "procedure",
+     "out": "sponsor",
+     "reused": false
+    },
+    {
+     "args": {
+      "left": 2,
+      "right": 20
+     },
+     "ms": 0.009760000466485508,
+     "ok": true,
+     "op": "name-span",
+     "out": "Zeta Labs will not",
+     "reused": false
+    }
+   ]
+  },
+  "turn": {
+   "addressee": null,
+   "at": "2026-12-04T20:10:58.188792+00:00",
+   "chat_id": "fixture-capture",
+   "message_id": "fixture-9",
+   "participants": [
+    "Ana",
+    "Bruno",
+    "Carla",
+    "Dana"
+   ],
+   "speaker": "Ana",
+   "text": "Zeta Labs will not sponsor the closing party."
+  }
+ },
+ "turn": {
+  "chat_id": "fixture-capture",
+  "message_id": "fixture-9",
+  "participants": [
+   "Ana",
+   "Bruno",
+   "Carla",
+   "Dana"
+  ],
+  "speaker": "Ana",
+  "text": "Zeta Labs will not sponsor the closing party."
+ }
+}

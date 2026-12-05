@@ -65,6 +65,11 @@ The runtime grammar (``serve.runtime.Runtimes``: one ``Runtime`` per bonfire, it
     PUT  /v1/bonfires/{bonfire_id}/catalogue       the catalogue's JSON as the body (BonfireMeta.catalogue_json)
         200 {sha256, tools: [names]}   the catalogue is installed and the bonfire's runtime reloads
         400 the CatalogueError text (the previous catalogue stays)
+
+The changes routes (``serve.changes_routes``; served only when ``MK_SERVE_CHANGES`` is on, every one a 404 refusal while it is off):
+POST changes/examine, POST changes, POST changes/{id}/resolve, POST changes/{id}/revoke, GET changes, GET and PUT records,
+GET picture, POST reply: see that module for the shapes.
+
     every runtime route: 404 unknown bonfire, 422 a malformed body (a wrong type, a string that is not valid UTF-8,
     a field past its cap: text 4000 characters, ids 256, participants 256, teach forms/body 32 entries of 500)
     A plan never answers 503: what cannot be read now is a 200 ``unread`` plan naming why.
@@ -118,6 +123,7 @@ from typing import Any
 
 from memory_kernel import api
 from memory_kernel.serve.answer import ServeMiss, resolve_first_person
+from memory_kernel.serve.changes_routes import register_changes
 from memory_kernel.serve.runtime import (
     MAX_CATALOGUE,
     MAX_ID,
@@ -642,6 +648,8 @@ def create_app(
     runtime_factory: RuntimeFactory | None = None,
     engine_factory: EngineFactory | None = None,
     writer_factory: Callable[[str], Any] | None = None,
+    change_store_factory: Callable[[str], Any] | None = None,
+    sender_factory: Callable[[str | None], Any] | None = None,
     warm: bool = False,
     warm_retry_s: float = WARM_RETRY_S,
 ) -> Any:
@@ -666,6 +674,8 @@ def create_app(
         runtime_factory=runtime_factory,
         engine_factory=engine_factory,
         writer_factory=writer_factory,
+        change_store_factory=change_store_factory,
+        sender_factory=sender_factory,
     )
 
     @asynccontextmanager
@@ -743,6 +753,8 @@ def create_app(
             return await request.json()
         except ValueError:
             return None
+
+    register_changes(app, found=found, runtimes=runtimes, json_body=json_body)
 
     @app.post("/v1/bonfires/{bonfire_id}/plan")
     async def bonfire_plan(bonfire_id: str, request: Request) -> JSONResponse:

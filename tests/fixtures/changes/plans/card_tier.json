@@ -1,0 +1,196 @@
+{
+ "plan": {
+  "answer": null,
+  "answer_shape": null,
+  "bonfire_id": "bonfire-fixture",
+  "diagnostics": [],
+  "failure": null,
+  "frames": [
+   {
+    "analysis": 0,
+    "complete": true,
+    "composed_with": null,
+    "construction": "card.tier.0",
+    "kind": "tool",
+    "name": "tier",
+    "roles": {
+     "sponsor": "Acme Robotics",
+     "tier": "Gold"
+    }
+   }
+  ],
+  "hand": [
+   {
+    "id": "card.tier.0",
+    "kind": "hand",
+    "maker": "hand",
+    "rules": [
+     "procedure(?card-proc ? tier)",
+     "seq(?card-proc, 1, ?card-step1)",
+     "tier(?card-step1 ? ?sponsor, ?tier)"
+    ],
+    "standing": {
+     "confirmed": 0,
+     "uses_failed": 0,
+     "uses_ok": 0,
+     "uses_world": 0
+    },
+    "unit": "root"
+   },
+   {
+    "id": "np-bare",
+    "kind": "base",
+    "maker": "base",
+    "rules": [
+     "name-span(?x ? ?l, ?r)"
+    ],
+    "standing": {
+     "confirmed": 0,
+     "uses_failed": 0,
+     "uses_ok": 0,
+     "uses_world": 0
+    },
+    "unit": "filler"
+   }
+  ],
+  "left": [],
+  "licence": [
+   {
+    "needs_confirmation": true,
+    "reads": [],
+    "side_effect": true,
+    "tool": "tier",
+    "writes": []
+   }
+  ],
+  "memory_results": {
+   "?card-proc-1": "tier",
+   "?sponsor-1": "Acme Robotics",
+   "?tier-1": "Gold"
+  },
+  "plan_id": "plan-card_tier",
+  "program": [
+   [
+    "name-span",
+    "?tier-1",
+    23,
+    27
+   ],
+   [
+    "procedure",
+    "?card-proc-1",
+    "tier"
+   ],
+   [
+    "seq",
+    "?card-proc-1",
+    1,
+    "?card-step1-1"
+   ],
+   [
+    "tier",
+    "?card-step1-1",
+    "?sponsor-1",
+    "?tier-1"
+   ],
+   [
+    "name-span",
+    "?sponsor-1",
+    2,
+    15
+   ]
+  ],
+  "reading": {
+   "applied": [
+    "card.tier.0",
+    "np-bare",
+    "np-bare"
+   ],
+   "complete": true,
+   "ms": 13.224,
+   "normalised": "? acme robotics be our gold sponsor ?",
+   "retried": false,
+   "root": "card.tier.0"
+  },
+  "status": "needs_tools",
+  "tool_steps": [
+   {
+    "actor": "Ana",
+    "args": {
+     "sponsor": "Acme Robotics",
+     "tier": "Gold"
+    },
+    "checks": [],
+    "needs_confirmation": true,
+    "side_effect": true,
+    "step_id": "94a71fd51fd84c338486b86ad58a1827:3:0",
+    "tool": "tier"
+   }
+  ],
+  "trace": {
+   "comprehension_ms": 13.224,
+   "execution_ms": 0.5060889998276252,
+   "queries": [],
+   "steps": [
+    {
+     "args": {
+      "left": 23,
+      "right": 27
+     },
+     "ms": 0.01758699909260031,
+     "ok": true,
+     "op": "name-span",
+     "out": "Gold",
+     "reused": false
+    },
+    {
+     "args": {
+      "name": "tier"
+     },
+     "ms": 0.005003999831387773,
+     "ok": true,
+     "op": "procedure",
+     "out": "tier",
+     "reused": false
+    },
+    {
+     "args": {
+      "left": 2,
+      "right": 15
+     },
+     "ms": 0.0123310001072241,
+     "ok": true,
+     "op": "name-span",
+     "out": "Acme Robotics",
+     "reused": false
+    }
+   ]
+  },
+  "turn": {
+   "addressee": null,
+   "at": "2026-12-04T20:10:53.669686+00:00",
+   "chat_id": "fixture-capture",
+   "message_id": "fixture-1",
+   "participants": [
+    "Ana",
+    "Bruno",
+    "Carla",
+    "Dana"
+   ],
+   "speaker": "Ana",
+   "text": "Acme Robotics is our Gold sponsor."
+  }
+ },
+ "turn": {
+  "chat_id": "fixture-capture",
+  "message_id": "fixture-1",
+  "participants": [
+   "Ana",
+   "Bruno",
+   "Carla",
+   "Dana"
+  ],
+  "speaker": "Ana",
+  "text": "Acme Robotics is our Gold sponsor."
+ }
+}

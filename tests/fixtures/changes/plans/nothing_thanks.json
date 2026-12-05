@@ -1,0 +1,62 @@
+{
+ "plan": {
+  "answer": null,
+  "answer_shape": null,
+  "bonfire_id": "bonfire-fixture",
+  "diagnostics": [
+   "no construction read the turn"
+  ],
+  "failure": null,
+  "frames": [],
+  "hand": [],
+  "left": [
+   "Great, thank you Bruno."
+  ],
+  "licence": null,
+  "memory_results": {},
+  "plan_id": "plan-nothing_thanks",
+  "program": [],
+  "reading": {
+   "applied": [],
+   "complete": false,
+   "ms": 527.7677569993102,
+   "normalised": "? great , ?thank? you bruno . ?",
+   "retried": false,
+   "root": null
+  },
+  "status": "unread",
+  "tool_steps": [],
+  "trace": {
+   "comprehension_ms": 527.7677569993102,
+   "execution_ms": null,
+   "queries": [],
+   "steps": []
+  },
+  "turn": {
+   "addressee": null,
+   "at": "2026-12-04T20:10:58.919077+00:00",
+   "chat_id": "fixture-capture",
+   "message_id": "fixture-11",
+   "participants": [
+    "Ana",
+    "Bruno",
+    "Carla",
+    "Dana"
+   ],
+   "speaker": "Ana",
+   "text": "Great, thank you Bruno."
+  }
+ },
+ "turn": {
+  "chat_id": "fixture-capture",
+  "message_id": "fixture-11",
+  "participants": [
+   "Ana",
+   "Bruno",
+   "Carla",
+   "Dana"
+  ],
+  "speaker": "Ana",
+  "text": "Great, thank you Bruno."
+ }
+}

@@ -31,6 +31,7 @@ _NEW = (
     "MK_SERVE_RUNTIME_PORTS",
     "MK_SERVE_RESUME_WAIT_S",
     "MK_SERVE_TEACH_WAIT_MS",
+    "MK_SERVE_CHANGES",
 )
 
 
@@ -75,4 +76,5 @@ def test_the_runtime_engine_settings_are_the_prefix_and_the_field_name():
         "MK_SERVE_RUNTIME_PORTS",
         "MK_SERVE_RESUME_WAIT_S",
         "MK_SERVE_TEACH_WAIT_MS",
+        "MK_SERVE_CHANGES",
     }

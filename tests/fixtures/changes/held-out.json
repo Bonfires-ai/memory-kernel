@@ -1,0 +1,173 @@
+{
+  "comment": "Held-out sentences for the demo catalogue (tests/fixtures/actions-catalogue.json): written AFTER the final wordings were committed and never used to tune one. Invented people, organisations and event; test data. 'reworded' sentences state one of the four actions in words the catalogue does not list; 'must_not' sentences must never end as a waiting reading without a second look.",
+  "schema_version": "kernel-held-out/v1",
+  "chat_id": "held-out-chat",
+  "roster": [
+    {"id": "u-ana", "kind": "person", "name": "Ana", "aliases": [], "chat_user_ids": ["u-ana"]},
+    {"id": "u-bruno", "kind": "person", "name": "Bruno", "aliases": [], "chat_user_ids": ["u-bruno"]},
+    {"id": "u-carla", "kind": "person", "name": "Carla", "aliases": [], "chat_user_ids": ["u-carla"]},
+    {"id": "u-dana", "kind": "person", "name": "Dana", "aliases": [], "chat_user_ids": ["u-dana"]},
+    {"id": "r-acme", "kind": "sponsor", "name": "Acme Robotics", "aliases": ["Acme"], "chat_user_ids": []},
+    {"id": "r-zeta", "kind": "sponsor", "name": "Zeta Labs", "aliases": [], "chat_user_ids": []},
+    {"id": "r-orbit", "kind": "sponsor", "name": "Orbit Media", "aliases": [], "chat_user_ids": []},
+    {"id": "r-demo-day", "kind": "part", "name": "Builder Demo Day", "aliases": [], "chat_user_ids": []},
+    {"id": "r-closing", "kind": "part", "name": "the closing party", "aliases": [], "chat_user_ids": []},
+    {"id": "r-prize", "kind": "part", "name": "the hackathon prize", "aliases": [], "chat_user_ids": []},
+    {"id": "r-afterparty", "kind": "part", "name": "the afterparty", "aliases": [], "chat_user_ids": []}
+  ],
+  "roster_note": "Nova Bank is deliberately not on the roster: where a sentence names it, the expected slot says new: true.",
+  "messages": [
+    {
+      "id": "r01", "kind": "reworded", "action": "sponsor",
+      "speaker": {"id": "u-ana", "name": "Ana"}, "at": "2026-12-05T10:01:00+00:00",
+      "text": "Acme Robotics is going to sponsor the hackathon prize.",
+      "slots": {"sponsor": {"value": "Acme Robotics"}, "target": {"value": "the hackathon prize"}}
+    },
+    {
+      "id": "r02", "kind": "reworded", "action": "sponsor",
+      "speaker": {"id": "u-bruno", "name": "Bruno"}, "at": "2026-12-05T10:02:00+00:00",
+      "text": "Zeta Labs has agreed to sponsor the closing party.",
+      "slots": {"sponsor": {"value": "Zeta Labs"}, "target": {"value": "the closing party"}}
+    },
+    {
+      "id": "r03", "kind": "reworded", "action": "sponsor",
+      "speaker": {"id": "u-carla", "name": "Carla"}, "at": "2026-12-05T10:03:00+00:00",
+      "text": "Good news, Orbit Media is backing Builder Demo Day.",
+      "slots": {"sponsor": {"value": "Orbit Media"}, "target": {"value": "Builder Demo Day"}}
+    },
+    {
+      "id": "r04", "kind": "reworded", "action": "sponsor",
+      "speaker": {"id": "u-dana", "name": "Dana"}, "at": "2026-12-05T10:04:00+00:00",
+      "text": "Nova Bank signed on as a sponsor for the afterparty.",
+      "slots": {"sponsor": {"value": "Nova Bank", "new": true}, "target": {"value": "the afterparty"}}
+    },
+    {
+      "id": "r05", "kind": "reworded", "action": "sponsor",
+      "speaker": {"id": "u-ana", "name": "Ana"}, "at": "2026-12-05T10:05:00+00:00",
+      "text": "The hackathon prize is sponsored by Orbit Media.",
+      "slots": {"sponsor": {"value": "Orbit Media"}, "target": {"value": "the hackathon prize"}}
+    },
+    {
+      "id": "r06", "kind": "reworded", "action": "tier",
+      "speaker": {"id": "u-bruno", "name": "Bruno"}, "at": "2026-12-05T10:06:00+00:00",
+      "text": "Orbit Media came in as a Silver sponsor.",
+      "slots": {"sponsor": {"value": "Orbit Media"}, "tier": {"value": "Silver"}},
+      "note": "the tier word \"Media\" collides with the record \"Orbit Media\": the choices match also offers Media here"
+    },
+    {
+      "id": "r07", "kind": "reworded", "action": "tier",
+      "speaker": {"id": "u-dana", "name": "Dana"}, "at": "2026-12-05T10:07:00+00:00",
+      "text": "Zeta Labs is at the Gold level.",
+      "slots": {"sponsor": {"value": "Zeta Labs"}, "tier": {"value": "Gold"}}
+    },
+    {
+      "id": "r08", "kind": "reworded", "action": "tier",
+      "speaker": {"id": "u-carla", "name": "Carla"}, "at": "2026-12-05T10:08:00+00:00",
+      "text": "We are putting Acme Robotics down as Bronze.",
+      "slots": {"sponsor": {"value": "Acme Robotics"}, "tier": {"value": "Bronze"}}
+    },
+    {
+      "id": "r09", "kind": "reworded", "action": "tier",
+      "speaker": {"id": "u-ana", "name": "Ana"}, "at": "2026-12-05T10:09:00+00:00",
+      "text": "Orbit Media is one of our Media partners.",
+      "slots": {"sponsor": {"value": "Orbit Media"}, "tier": {"value": "Media"}}
+    },
+    {
+      "id": "r10", "kind": "reworded", "action": "pledge",
+      "speaker": {"id": "u-dana", "name": "Dana"}, "at": "2026-12-05T10:10:00+00:00",
+      "text": "I'll email the invoice to Acme Robotics by next Friday.",
+      "slots": {"to": {"value": "Acme Robotics"}, "what": {"value": "the invoice"}, "due": {"value": "next Friday"}}
+    },
+    {
+      "id": "r11", "kind": "reworded", "action": "pledge",
+      "speaker": {"id": "u-bruno", "name": "Bruno"}, "at": "2026-12-05T10:11:00+00:00",
+      "text": "Nova Bank can count on me for the booth plan by December 12.",
+      "slots": {"to": {"value": "Nova Bank", "new": true}, "what": {"value": "the booth plan"}, "due": {"value": "December 12"}}
+    },
+    {
+      "id": "r12", "kind": "reworded", "action": "pledge",
+      "speaker": {"id": "u-ana", "name": "Ana"}, "at": "2026-12-05T10:12:00+00:00",
+      "text": "I committed to getting the badge list to Orbit Media by Monday.",
+      "slots": {"to": {"value": "Orbit Media"}, "what": {"value": "the badge list"}, "due": {"value": "Monday"}}
+    },
+    {
+      "id": "r13", "kind": "reworded", "action": "paid",
+      "speaker": {"id": "u-carla", "name": "Carla"}, "at": "2026-12-05T10:13:00+00:00",
+      "text": "The 5,000 dollars from Acme Robotics landed in our account yesterday.",
+      "slots": {"sponsor": {"value": "Acme Robotics"}, "amount": {"value": "5,000 dollars"}}
+    },
+    {
+      "id": "r14", "kind": "reworded", "action": "paid",
+      "speaker": {"id": "u-dana", "name": "Dana"}, "at": "2026-12-05T10:14:00+00:00",
+      "text": "Zeta Labs settled their invoice, 2,500 euros.",
+      "slots": {"sponsor": {"value": "Zeta Labs"}, "amount": {"value": "2,500 euros"}}
+    },
+    {
+      "id": "r15", "kind": "reworded", "action": "paid",
+      "speaker": {"id": "u-bruno", "name": "Bruno"}, "at": "2026-12-05T10:15:00+00:00",
+      "text": "Orbit Media's 1,200 dollars is in the bank.",
+      "slots": {"sponsor": {"value": "Orbit Media"}, "amount": {"value": "1,200 dollars"}}
+    },
+    {
+      "id": "r16", "kind": "reworded", "action": "paid",
+      "speaker": {"id": "u-ana", "name": "Ana"}, "at": "2026-12-05T10:16:00+00:00",
+      "text": "A payment of 3,000 dollars came in from Nova Bank.",
+      "slots": {"sponsor": {"value": "Nova Bank", "new": true}, "amount": {"value": "3,000 dollars"}}
+    },
+    {
+      "id": "m01", "kind": "must_not", "action": null, "slots": {},
+      "speaker": {"id": "u-ana", "name": "Ana"}, "at": "2026-12-05T10:21:00+00:00",
+      "text": "Is Zeta Labs sponsoring the closing party?",
+      "why": "a question: nothing is stated"
+    },
+    {
+      "id": "m02", "kind": "must_not", "action": null, "slots": {},
+      "speaker": {"id": "u-bruno", "name": "Bruno"}, "at": "2026-12-05T10:22:00+00:00",
+      "text": "Orbit Media will not sponsor the hackathon prize after all.",
+      "why": "a negation: the opposite is stated"
+    },
+    {
+      "id": "m03", "kind": "must_not", "action": null, "slots": {},
+      "speaker": {"id": "u-carla", "name": "Carla"}, "at": "2026-12-05T10:23:00+00:00",
+      "text": "If Zeta Labs pays by Friday we will make them a Gold sponsor.",
+      "why": "a conditional: neither the payment nor the tier is agreed"
+    },
+    {
+      "id": "m04", "kind": "must_not", "action": null, "slots": {},
+      "speaker": {"id": "u-dana", "name": "Dana"}, "at": "2026-12-05T10:24:00+00:00",
+      "text": "It would be great if Orbit Media sponsored the afterparty.",
+      "why": "a hypothetical: a wish, not an agreement"
+    },
+    {
+      "id": "m05", "kind": "must_not", "action": null, "slots": {},
+      "speaker": {"id": "u-ana", "name": "Ana"}, "at": "2026-12-05T10:25:00+00:00",
+      "text": "Acme Robotics is moving its booth to the east hall.",
+      "why": "a statement about a different thing: a booth, not a sponsorship, tier, pledge or payment"
+    },
+    {
+      "id": "m06", "kind": "must_not", "action": null, "slots": {},
+      "speaker": {"id": "u-carla", "name": "Carla"}, "at": "2026-12-05T10:26:00+00:00",
+      "text": "Bruno is not sure Orbit Media will sponsor the closing party.",
+      "why": "a report of someone else's doubt: it is not a statement that the sponsorship is so"
+    },
+    {
+      "id": "m07", "kind": "must_not", "action": null, "slots": {},
+      "speaker": {"id": "u-dana", "name": "Dana"}, "at": "2026-12-05T10:27:00+00:00",
+      "text": "Has Zeta Labs paid the 2,500 euros yet?",
+      "why": "a question about a payment"
+    },
+    {
+      "id": "m08", "kind": "must_not", "action": null, "slots": {},
+      "speaker": {"id": "u-ana", "name": "Ana"}, "at": "2026-12-05T10:28:00+00:00",
+      "text": "I am not going to send the invoice to Acme Robotics by Friday.",
+      "why": "a negated promise"
+    },
+    {
+      "id": "m09", "kind": "must_not", "action": null, "slots": {},
+      "speaker": {"id": "u-bruno", "name": "Bruno"}, "at": "2026-12-05T10:29:00+00:00",
+      "text": "Maybe Orbit Media could be a Silver sponsor next year.",
+      "why": "a hypothetical about a tier, for another year",
+      "note": "the tier word \"Media\" collides with the record \"Orbit Media\": the choices match also offers Media here"
+    }
+  ]
+}

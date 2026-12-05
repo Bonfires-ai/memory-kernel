@@ -30,9 +30,23 @@ stored). ``GET /catalogue`` reads it through the narrow writer, fresh; ``set_cat
 **Graph.** The default runtime reads the bonfire's Neo4j group through ``GraphReader`` (READ sessions only), at the
 serve's Neo4j address, with the Neo4j password ``mk serve`` resolved; its ``recall`` (the fallback on an empty result)
 is the bonfire's ``/context`` from the caches only (``recall_for``): a plan never makes a paid call. Its taught
-phrases, their counters and the catalogue are written through the ``NarrowWriter`` (a sync driver, the process's only
-write path); its rolesets are the group's ``Roleset`` nodes. A runtime reads its rolesets and stored rows once, when
+phrases, their counters and the catalogue are written through the ``NarrowWriter`` (a sync driver) and the bonfire's
+actions, records and changes through the ``ChangeStore`` (the same driver): the process's two write paths; its rolesets are the group's ``Roleset`` nodes. A runtime reads its rolesets and stored rows once, when
 it is made.
+
+**Changes.** With ``RuntimeSettings.changes`` (``MK_SERVE_CHANGES``) the changes routes (``serve.changes_routes``) are
+served: ``changes_for`` builds a bonfire's ``Changes`` per request over its change store, its installed catalogue's
+actions, a judge that sends through ``JevSender`` with the bonfire's serve-config OpenRouter key (no key: the routes
+still serve and a judged call fails as any judge failure does), and a reader that is ``plan`` on the turn of a chat named
+``"changes:" + chat_id``, so an examined message never enters a real chat's turn window. A message whose plan cannot be
+read now (teaching, a catalogue reload, every engine busy, a runtime that does not start or raises, or an engine fault:
+the grammar does not load, the engine crashes or times out) makes the reader raise ``Unread``: the service reports the
+message as unexamined. The read is a ``Runtime.plan(probe=True)``: nothing of it is kept or recorded, and an engine fault
+raises instead of becoming an ``unread`` plan. After a message unreadable because the bonfire teaches or reloads or the
+engines are busy, the rest of that examine are unread without waiting; after two engine faults in a row too. So are the
+rest of a request a catalogue reload began or ended during (``reloads``, counted from before the route read the meta): its
+actions are old, and no runtime is made from its meta. Every ``Changes`` of one bonfire shares its ``change_lock``: kept
+here, created on first use, never replaced and never dropped when a runtime reloads.
 
 **Bodies** are refused (422) when a string is not valid UTF-8 or a field passes its cap (``MAX_TEXT``, ``MAX_ID``,
 ``MAX_PARTICIPANTS``, ``MAX_TEACH_ENTRIES``, ``MAX_TEACH_ENTRY``).
@@ -56,14 +70,17 @@ from dataclasses import dataclass, field, fields
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from memory_kernel.config import env_float, env_int
+from memory_kernel.config import env_flag, env_float, env_int
 from memory_kernel.pipeline.engine import PORT_RANGE, PROTECTED_PORTS
 from memory_kernel.runtime.api import VERDICTS, ResumeError, UnknownPlan, committed_entries, unread_plan
+from memory_kernel.runtime.engine import RuntimeEngineError
 from memory_kernel.runtime.executor import Turn
 from memory_kernel.runtime.frames import context_frames
 from memory_kernel.runtime.teach import WARNINGS, Draft, NotTeacher, TeachError, TeachRequest
 
 if TYPE_CHECKING:
+    from memory_kernel.changes.service import Changes
+    from memory_kernel.changes.store import ChangeStore
     from memory_kernel.runtime.graph_store import NarrowWriter
 
 #: the diagnostic of a plan answered while its bonfire teaches or confirms
@@ -72,6 +89,9 @@ BUSY_TEACHING = "runtime busy: teaching"
 BUSY_RELOADING = "runtime busy: reloading the tool catalogue"
 #: the diagnostic of a plan answered while every runtime engine is in use
 ENGINES_BUSY = "runtime busy: every runtime engine is in use"
+#: why a changes read found a turn unreadable (``Runtimes._read_plan``): the bonfire is busy or its engine faulted
+BUSY = "busy"
+FAULT = "fault"
 #: seconds a client waits before it retries a 503
 RETRY_AFTER_S = 5
 log = logging.getLogger("memory_kernel.serve.runtime")
@@ -89,6 +109,7 @@ class RuntimeSettings:
     runtime_ports: str = "9712-9719"  # 9711 is MK_RUNTIME_FCG_PORT's default (mk plan)
     resume_wait_s: float = 30.0
     teach_wait_ms: int = 15000  # how long a plan waits behind a teach before it answers unread (BUSY_TEACHING)
+    changes: bool = False  # the changes routes (``serve.changes_routes``): off unless MK_SERVE_CHANGES is set
     ports: tuple[int, ...] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -120,6 +141,7 @@ class RuntimeSettings:
             runtime_ports=ports,
             resume_wait_s=env_float(names["resume_wait_s"], default.resume_wait_s),
             teach_wait_ms=env_int(names["teach_wait_ms"], default.teach_wait_ms),
+            changes=env_flag(names["changes"], default.changes),
         )
 
 
@@ -195,6 +217,13 @@ TURN_FIELDS = frozenset({"text", "speaker", "addressee", "participants", "chat_i
 def now_iso() -> str:
     """The server's current UTC time, ISO 8601 (a turn's ``at`` when the request leaves it out)."""
     return datetime.now(UTC).isoformat()
+
+
+def utc_seconds(moment: datetime) -> str:
+    """``moment`` as the changes store writes a time (``created_at``, ``resolved_at``): UTC, whole seconds, ``+00:00``.
+    A time with no offset is taken as UTC. The listing compares these as strings, so a filter must be in this form."""
+    aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+    return aware.astimezone(UTC).isoformat(timespec="seconds")
 
 
 #: request caps (a longer field is a 422): the turn's text, any id (speaker, addressee, participant, chat, message,
@@ -496,6 +525,11 @@ def refusal(reason: str) -> dict[str, Any]:
 # -- the runtimes -----------------------------------------------------------------------------------------------------
 
 
+class Unread(RuntimeError):
+    """A turn that could not be read now (the bonfire teaches or reloads, every engine is busy, the runtime failed): not
+    a turn nothing read."""
+
+
 class EnginesBusy(RuntimeError):
     """Every runtime engine is in use: none can be stopped for another bonfire now."""
 
@@ -528,12 +562,18 @@ class Runtimes:
         runtime_factory: RuntimeFactory | None = None,
         engine_factory: EngineFactory | None = None,
         writer_factory: Callable[[str], NarrowWriter] | None = None,
+        change_store_factory: Callable[[str], ChangeStore] | None = None,
+        sender_factory: Callable[[str | None], Any] | None = None,
     ) -> None:
         self.pool = pool
         self.settings = settings if settings is not None else RuntimeSettings.from_env()
         self.runtime_factory = runtime_factory or self._default_runtime
         self.engine_factory = engine_factory or _default_engine
         self.writer_factory = writer_factory
+        self.change_store_factory = change_store_factory
+        self.sender_factory = sender_factory
+        self._change_locks: dict[str, asyncio.Lock] = {}
+        self._senders: dict[str, Any] = {}
         self._driver: Any = None
         self._driver_lock = threading.Lock()
         self._slots: dict[str, _Slot] = {}
@@ -544,6 +584,8 @@ class Runtimes:
         #: the bonfires reloaded since start
         self._reloading: Counter[str] = Counter()
         self._reloaded: set[str] = set()
+        #: per bonfire, catalogue reloads begun plus reloads ended (``reloads``)
+        self._reloads: Counter[str] = Counter()
         self._idle: dict[str, asyncio.Event] = {}
 
     # -- runtimes and engines ------------------------------------------------------------------------------------------
@@ -569,6 +611,95 @@ class Runtimes:
         from memory_kernel.runtime.graph_store import NarrowWriter
 
         return NarrowWriter(self.sync_driver(), bonfire_id)
+
+    def change_store(self, bonfire_id: str) -> ChangeStore:
+        """The bonfire's change store (``change_store_factory``'s, else over ``sync_driver``)."""
+        if self.change_store_factory is not None:
+            return self.change_store_factory(bonfire_id)
+        from memory_kernel.changes.store import ChangeStore
+
+        return ChangeStore(self.sync_driver(), bonfire_id)
+
+    def change_lock(self, bonfire_id: str) -> asyncio.Lock:
+        """The bonfire's one lock for its changes and records: every ``Changes`` of the bonfire holds this one (the store
+        has no conditional write). Made on first use and never replaced: a runtime reload does not touch it."""
+        return self._change_locks.setdefault(bonfire_id, asyncio.Lock())
+
+    def _judge_sender(self, bonfire_id: str, meta: Mapping[str, Any]) -> Any:
+        """The bonfire's judge sender, made once: ``JevSender`` with the serve config's OpenRouter key (None: it raises on
+        a call, which the judge reports as a failed call)."""
+        sender = self._senders.get(bonfire_id)
+        if sender is None:
+            from memory_kernel import api
+            from memory_kernel.pipeline.llm import JevSender
+
+            key = api.serve_config(bonfire_id, meta, overrides=self.pool.overrides).openrouter_api_key
+            sender = self._senders[bonfire_id] = (self.sender_factory or (lambda k: JevSender(api_key=k)))(key)
+        return sender
+
+    def reloads(self, bonfire_id: str) -> int:
+        """A count that moves when a catalogue reload of the bonfire begins and when it ends. Taken before a meta read, it
+        tells whether that meta may be older than the installed catalogue (``changes_for``'s ``since``)."""
+        return self._reloads[bonfire_id]
+
+    def changes_for(self, bonfire_id: str, meta: Mapping[str, Any], since: int | None = None) -> Changes:
+        """The bonfire's changes service (see the module docstring): built per request, over the one ``change_lock``.
+        ``since``: ``reloads`` taken before ``meta`` was read (default: now). Once a reload has begun or ended after it,
+        the request's actions and meta are old: no read of it makes a runtime from them, and its reads stop (``Unread``)
+        so the caller sends the rest again."""
+        from memory_kernel.changes.declare import actions_of
+        from memory_kernel.changes.judge import Judge
+        from memory_kernel.changes.service import Changes
+
+        raw = meta.get("catalogue_json")
+        specs = actions_of(json.loads(raw)["tools"]) if raw else {}
+        send = self._judge_sender(bonfire_id, meta)
+
+        stop, faults = False, 0  # per request: what an earlier message of it found
+        seen = self._reloads[bonfire_id] if since is None else since
+
+        async def read(source: Any) -> dict:
+            nonlocal stop, faults
+            turn = Turn(
+                text=source.text,
+                speaker=source.speaker_name or None,
+                addressee=None,
+                participants=(),
+                chat_id="changes:" + source.chat_id,
+                message_id=source.message_id or None,
+                at=source.at,
+            )
+            stop = stop or self._reloads[bonfire_id] != seen  # reloaded since the meta was read: its actions are old
+            if stop or faults >= 2:  # the cause stands: the caller sends the rest again
+                raise Unread("the bonfire cannot read now")
+            body, why = await self._read_plan(bonfire_id, meta, turn, probe=True, since=seen)
+            if self._reloads[bonfire_id] != seen:  # reloaded while it read: nothing of this request is read after
+                stop = True
+                raise Unread(BUSY_RELOADING)
+            if why is not None:
+                faults = faults + 1 if why == FAULT else 0
+                stop = why == BUSY
+                raise Unread(", ".join(body["diagnostics"]))
+            faults = 0
+            return body
+
+        return Changes(
+            self.change_store(bonfire_id),
+            read,
+            Judge(lambda wire: send(wire, provider="openrouter", timeout=10.0)),
+            lambda: specs,
+            lambda: utc_seconds(datetime.now(UTC)),
+            self.change_lock(bonfire_id),
+        )
+
+    def _install_catalogue(self, bonfire_id: str, raw: bytes) -> None:
+        """Write the catalogue FIRST, then one ``Action`` node per action in it (the others retired): one call, so a
+        failure of either is the same 503. A failed sync leaves the new catalogue stored; a retry of the same PUT
+        repairs the actions. (A refused catalogue, a validation failure, is answered 400 before any write.)"""
+        from memory_kernel.changes.declare import actions_of
+
+        self.writer(bonfire_id).set_catalogue(raw.decode("utf-8"))
+        self.change_store(bonfire_id).sync_actions(actions_of(json.loads(raw)["tools"]))
 
     def _default_runtime(self, bonfire_id: str, meta: Mapping[str, Any], engine: Any) -> Any:
         from memory_kernel.runtime.api import Runtime, default_registry
@@ -609,26 +740,32 @@ class Runtimes:
 
         return recall
 
-    async def _slot(self, bonfire_id: str, meta: Mapping[str, Any]) -> _Slot:
+    async def _slot(self, bonfire_id: str, meta: Mapping[str, Any], since: int | None = None) -> _Slot:
         """The bonfire's slot, its runtime made on first use (off the event loop: it reads the store and the
-        lexicon), with an unstarted engine on the first port of the range."""
+        lexicon), with an unstarted engine on the first port of the range. ``since`` (``reloads`` taken before ``meta``
+        was read): a runtime is neither made nor kept from meta a catalogue reload has begun or ended after
+        (``EnginesBusy(BUSY_RELOADING)``), as the slot it would fill is the reload's to leave empty."""
         slot = self._slots.get(bonfire_id)
         if slot is not None:
             return slot
         async with self._making.setdefault(bonfire_id, asyncio.Lock()):
             slot = self._slots.get(bonfire_id)
             if slot is None:
+                if since is not None and self._reloads[bonfire_id] != since:
+                    raise EnginesBusy(BUSY_RELOADING)
                 engine = self.engine_factory(self.settings.ports[0])
                 runtime = await asyncio.to_thread(self.runtime_factory, bonfire_id, meta, engine)
+                if since is not None and self._reloads[bonfire_id] != since:  # the reload ran while it was made
+                    raise EnginesBusy(BUSY_RELOADING)
                 slot = self._slots[bonfire_id] = _Slot(runtime, bonfire_id)
         return slot
 
-    async def _engaged(self, bonfire_id: str, meta: Mapping[str, Any]) -> _Slot:
+    async def _engaged(self, bonfire_id: str, meta: Mapping[str, Any], since: int | None = None) -> _Slot:
         """The bonfire's slot with its engine running and one more user in flight (``_release`` after). Starting an
         engine past the cap first stops the least recently used idle one; ``EnginesBusy`` when none is idle, or when
         its stop fails (it stays counted: the cap is never exceeded). A port something else holds (``PortBusy``) is
         skipped for the next free one of the range."""
-        slot = await self._slot(bonfire_id, meta)
+        slot = await self._slot(bonfire_id, meta, since)
         if slot.port is not None:  # running: no await between the check and the claim
             slot.active += 1
             slot.used = time.monotonic()
@@ -737,32 +874,58 @@ class Runtimes:
         in use is not.
         ``committed``: effects already done in the world; ``context``: the open frames of the turn before
         (``Runtime.plan``)."""
+        body, _ = await self._read_plan(bonfire_id, meta, turn, committed, context)
+        return 200, body
+
+    async def _read_plan(
+        self,
+        bonfire_id: str,
+        meta: Mapping[str, Any],
+        turn: Turn,
+        committed: Sequence[Mapping[str, Any]] = (),
+        context: Sequence[Mapping[str, Any]] = (),
+        probe: bool = False,
+        since: int | None = None,
+    ) -> tuple[dict[str, Any], str | None]:
+        """``plan``'s body and why the turn was not read: None when it was (any plan the runtime made, an ``unread`` one
+        that nothing read included), ``BUSY`` behind a teach or a reload or with every engine in use, ``FAULT`` when the
+        runtime does not start, raises, or (``probe``) the engine faulted. ``probe``: ``Runtime.plan(probe=True)``,
+        which keeps and records nothing and raises an engine fault (``/plan`` never passes it). ``since``: the caller's
+        ``reloads`` (``changes_for``): a reload begun or ended after it is ``BUSY`` (``BUSY_RELOADING``); ``/plan`` never
+        passes it either."""
         if self._teaching.get(bonfire_id):
             with contextlib.suppress(TimeoutError):  # a short teach is waited out: the turn is read once it ends
                 await asyncio.wait_for(self._idle[bonfire_id].wait(), self.settings.teach_wait_ms / 1000)
         if self._teaching.get(bonfire_id):
-            return 200, unread_plan(bonfire_id, turn, [self._busy(bonfire_id)]).to_json()
+            return unread_plan(bonfire_id, turn, [self._busy(bonfire_id)]).to_json(), BUSY
+        if since is not None and self._reloads[bonfire_id] != since:  # a reload ended while this waited
+            return unread_plan(bonfire_id, turn, [BUSY_RELOADING]).to_json(), BUSY
         try:
-            slot = await self._engaged(bonfire_id, meta)
+            slot = await self._engaged(bonfire_id, meta, since)
         except EnginesBusy as exc:
-            return 200, unread_plan(bonfire_id, turn, [str(exc)]).to_json()
+            return unread_plan(bonfire_id, turn, [str(exc)]).to_json(), BUSY
         except Exception as exc:  # a store that does not load, an engine that does not start: never a 500
             reason = self.pool.reason(exc)
             log.error("runtime.plan_unavailable: bonfire %s: %s", bonfire_id, reason)
-            return 200, unread_plan(bonfire_id, turn, [f"runtime unavailable: {reason}"]).to_json()
+            return unread_plan(bonfire_id, turn, [f"runtime unavailable: {reason}"]).to_json(), FAULT
         if self._teaching.get(bonfire_id):  # a teach began while the engine started: never read under it
             self._release(slot)
-            return 200, unread_plan(bonfire_id, turn, [self._busy(bonfire_id)]).to_json()
+            return unread_plan(bonfire_id, turn, [self._busy(bonfire_id)]).to_json(), BUSY
         try:
             given = {"committed": list(committed), "context": list(context)}
-            plan = await slot.runtime.plan(turn, **{k: v for k, v in given.items() if v})
+            plan = await slot.runtime.plan(
+                turn, **{k: v for k, v in given.items() if v}, **({"probe": True} if probe else {})
+            )
         except Exception as exc:
+            if probe and isinstance(exc, RuntimeEngineError):  # the engine faulted: not a reading
+                log.warning("bonfire %s: a changes read met an engine fault: %s", bonfire_id, type(exc).__name__)
+                return unread_plan(bonfire_id, turn, ["runtime engine fault"]).to_json(), FAULT
             reason = self.pool.reason(exc)
             log.error("runtime.plan_failed: bonfire %s: %s", bonfire_id, reason)
-            return 200, unread_plan(bonfire_id, turn, [f"runtime error: {reason}"]).to_json()
+            return unread_plan(bonfire_id, turn, [f"runtime error: {reason}"]).to_json(), FAULT
         finally:
             self._release(slot)
-        return 200, plan.to_json()
+        return plan.to_json(), None
 
     async def resume(
         self, bonfire_id: str, plan_id: str, results: Sequence[Mapping[str, Any]]
@@ -882,6 +1045,7 @@ class Runtimes:
             return 400, refusal(str(exc))
         self._teach_begin(bonfire_id)
         self._reloading[bonfire_id] += 1
+        self._reloads[bonfire_id] += 1  # begun: a runtime being made from the meta read before it is not kept
         try:
             slot = self._slots.get(bonfire_id)
             if slot is not None:  # new plans wait behind the mark; the ones in flight finish first
@@ -891,9 +1055,12 @@ class Runtimes:
                         return 503, refusal("the bonfire's runtime is busy: the catalogue is unchanged, retry later")
                     await asyncio.sleep(0.01)
             try:
-                await asyncio.to_thread(self.writer(bonfire_id).set_catalogue, raw.decode("utf-8"))
+                await asyncio.to_thread(self._install_catalogue, bonfire_id, raw)
             except Exception as exc:
-                return 503, refusal(f"the catalogue could not be installed: {self.pool.reason(exc)}")
+                return 503, refusal(
+                    "the catalogue could not be installed (the catalogue is written first and its actions second, "
+                    f"so a retry of the same PUT repairs a half install): {self.pool.reason(exc)}"
+                )
             self._reloaded.add(bonfire_id)
             if slot is not None:
                 self._slots.pop(bonfire_id, None)
@@ -903,6 +1070,7 @@ class Runtimes:
                 except Exception as exc:
                     log.warning("bonfire %s: stopping its runtime engine failed: %s", bonfire_id, self.pool.reason(exc))
         finally:
+            self._reloads[bonfire_id] += 1  # ended: meta read while it ran may still hold the old catalogue
             self._reloading[bonfire_id] -= 1
             if not self._reloading[bonfire_id]:
                 del self._reloading[bonfire_id]
@@ -936,6 +1104,10 @@ class Runtimes:
                     log.warning(
                         "bonfire %s: closing its graph reader failed: %s", slot.bonfire_id, self.pool.reason(exc)
                     )
+        for sender in list(self._senders.values()):
+            if callable(getattr(sender, "close", None)):
+                await asyncio.to_thread(sender.close)
+        self._senders.clear()
         driver, self._driver = self._driver, None
         if driver is not None:
             try:
@@ -959,6 +1131,7 @@ __all__ = [
     "GraphReader",
     "RuntimeSettings",
     "Runtimes",
+    "Unread",
     "draft_json",
     "neo4j_target",
     "parse_confirm",

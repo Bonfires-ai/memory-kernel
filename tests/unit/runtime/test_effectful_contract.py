@@ -367,6 +367,7 @@ def test_same_flow_over_http_with_the_catalogue(tmp_path):
     from memory_kernel.runtime.lexicon import Lexicon, QuestionMap
     from memory_kernel.serve import http
     from memory_kernel.serve.runtime import RuntimeSettings
+    from unit.changes.memory_store import MemoryChangeStore
     from unit.runtime.memory_writer import MemoryWriter, memory_store
     from unit.serve.fakes import FakeRegistry
 
@@ -392,6 +393,7 @@ def test_same_flow_over_http_with_the_catalogue(tmp_path):
         runtime_factory=runtime_factory,
         engine_factory=engine_factory,
         writer_factory=lambda bonfire_id: writer,
+        change_store_factory=lambda bonfire_id: MemoryChangeStore(),  # the PUT also writes the catalogue's actions
         runtime_settings=RuntimeSettings(max_runtime_engines=1, runtime_ports="9726-9726", teach_wait_ms=30000),
     )
     base, turn = "/v1/bonfires/ember", {"speaker": "Ana", "participants": ["Ana", "Milo"], "chat_id": "c1"}

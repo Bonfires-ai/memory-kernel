@@ -1,6 +1,7 @@
 """The runtime's state on the graph: taught phrases, their standing counters and the tool catalogue.
 
-``NarrowWriter(driver, group)`` is the serving process's ONLY write path (a sync Neo4j driver). Its statements
+``NarrowWriter(driver, group)`` is one of the serving process's two write paths (a sync Neo4j driver; the other is
+``changes.store.ChangeStore``, for actions, records and changes). Its statements
 (``WRITES``) name two labels and nothing else: a ``TaughtPhrase`` (``id``, ``spec_json`` = the live row's
 ``CxnSpec.to_json()`` with standing zeroed, and the counters ``confirmed`` / ``uses_ok`` / ``uses_failed`` /
 ``uses_world``) and the bonfire's ``BonfireMeta``, of which it sets ``catalogue_json`` alone. Counters are only ever
@@ -96,7 +97,7 @@ def phrase_spec(row: Mapping[str, Any]) -> CxnSpec:
 
 
 class NarrowWriter:
-    """The serving process's only write path: ``driver`` is a sync Neo4j driver, ``group`` the bonfire's group."""
+    """One of the serving process's two write paths (the other is ``ChangeStore``): ``driver`` is a sync Neo4j driver, ``group`` the bonfire's group."""
 
     def __init__(self, driver: Any, group: str) -> None:
         self.driver, self.group = driver, group

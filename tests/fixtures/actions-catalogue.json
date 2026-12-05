@@ -1,0 +1,186 @@
+{
+  "comment": "Four actions for a sponsor desk: a catalogue tool with slot fills and one effect on records. Invented roster; test data.",
+  "schema_version": "kernel-catalogue/v1",
+  "tools": [
+    {
+      "name": "sponsor",
+      "description": "Record that a sponsor sponsors a part of the event.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sponsor": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sponsor",
+          "target"
+        ]
+      },
+      "x-args": {
+        "sponsor": {
+          "role": "agent",
+          "kind": "Organisation",
+          "fill": {
+            "record": "sponsor"
+          }
+        },
+        "target": {
+          "role": "theme",
+          "fill": {
+            "record": "part"
+          }
+        }
+      },
+      "x-side-effect": true,
+      "x-consent": "speaker_turn",
+      "x-effect": "link sponsor sponsors target",
+      "x-forms": [
+        "{sponsor} sponsors {target}",
+        "{sponsor} will sponsor {target}",
+        "{sponsor} is sponsoring {target}",
+        "{sponsor} is a sponsor of {target}",
+        "record {sponsor} as a sponsor of {target}"
+      ]
+    },
+    {
+      "name": "tier",
+      "description": "Record which tier a sponsor is in.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sponsor": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sponsor",
+          "tier"
+        ]
+      },
+      "x-args": {
+        "sponsor": {
+          "role": "theme",
+          "kind": "Organisation",
+          "fill": {
+            "record": "sponsor"
+          }
+        },
+        "tier": {
+          "role": "attribute",
+          "fill": {
+            "choices": [
+              "Gold",
+              "Silver",
+              "Bronze",
+              "Media"
+            ]
+          }
+        }
+      },
+      "x-side-effect": true,
+      "x-consent": "speaker_turn",
+      "x-effect": "set sponsor tier tier",
+      "x-forms": [
+        "{sponsor} is our {tier} sponsor",
+        "make {sponsor} a {tier} sponsor",
+        "{sponsor} is in the {tier} tier",
+        "put {sponsor} in the {tier} tier"
+      ]
+    },
+    {
+      "name": "pledge",
+      "description": "Record that the speaker promises a sponsor something, with a date if given.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "due": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "what"
+        ]
+      },
+      "x-args": {
+        "to": {
+          "role": "recipient",
+          "kind": "Organisation",
+          "fill": {
+            "record": "sponsor"
+          }
+        },
+        "what": {
+          "role": "theme"
+        },
+        "due": {
+          "role": "time",
+          "fill": "date",
+          "optional": true
+        }
+      },
+      "x-side-effect": true,
+      "x-consent": "speaker_turn",
+      "x-effect": "add to promised {what, due}",
+      "x-forms": [
+        "I promise to send {what} to {to} by {due}",
+        "I will send {what} to {to} by {due}",
+        "I will get {what} to {to} by {due}"
+      ]
+    },
+    {
+      "name": "paid",
+      "description": "Record that a sponsor has paid an amount.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sponsor": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sponsor",
+          "amount"
+        ]
+      },
+      "x-args": {
+        "sponsor": {
+          "role": "agent",
+          "kind": "Organisation",
+          "fill": {
+            "record": "sponsor"
+          }
+        },
+        "amount": {
+          "role": "theme"
+        }
+      },
+      "x-side-effect": true,
+      "x-consent": "speaker_turn",
+      "x-effect": "add sponsor payments {amount}",
+      "x-forms": [
+        "{sponsor} paid {amount}",
+        "{sponsor} has paid {amount}",
+        "we got {amount} from {sponsor}",
+        "we received {amount} from {sponsor}",
+        "{sponsor} sent us {amount}"
+      ]
+    }
+  ]
+}

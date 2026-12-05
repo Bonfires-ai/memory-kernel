@@ -1,8 +1,8 @@
 # Architecture
 
 How `memory-kernel` is put together: what `mk build` does stage by stage, what `mk ask` reads, how a build knows which
-code made it, where the runtime data and the parser come from, and how the runtime grammar reads each incoming turn
-(§8). This document describes the code as it is in this
+code made it, where the runtime data and the parser come from, how the runtime grammar reads each incoming turn
+(§8), and how chat messages become changes (§9). This document describes the code as it is in this
 tree; the release notes are in [CHANGELOG.md](../CHANGELOG.md).
 
 ## 1. Overview
@@ -275,6 +275,10 @@ resume free. It also serves the embeddings, which are Voyage AI's `voyage-4` (un
 
 All of these carry conversation text: `events` sends the messages themselves. The models are constants next to the senders that use them, not configuration.
 
+`mk serve` makes one more kind of paid call, and only with `MK_SERVE_CHANGES` on: the changes routes ask the decision model
+(Jev through the same OpenRouter key, 10 seconds a call) whether a chat message states one of a bonfire's actions
+(`POST /changes/examine` and `POST /changes`; see [§9](#9-changes-actions-records-and-the-second-write-path)). No other route of `mk serve` does.
+
 ## 8. The runtime grammar (1.4, unreleased)
 
 ### Two grammars
@@ -387,7 +391,81 @@ managed:
 - Taught phrases, their standing counters and the catalogue are written through the `NarrowWriter` (a sync Neo4j
   driver): its statements touch `TaughtPhrase` nodes and `BonfireMeta.catalogue_json` only, and counters are added to,
   never set. Staged drafts stay in the process's memory.
+- Actions, records and changes are written through the `ChangeStore` (the same sync driver), the second write path:
+  its statements touch `Action`, `Record` and `Change` nodes and their `OF`, `BINDS` and `CITES` edges only, and read
+  `Episodic` nodes (to cite a message) without writing them.
 - A runtime reads its rolesets (`Roleset` nodes) and stored rows once, when it is made.
 
 `mk plan BONFIRE_ID "text"` runs the same `Runtime` once, for debugging. It opens the store read-only
 (`ConstructionStore(read_only=True)`) and records no standing (`Runtime(record_standing=False)`).
+
+## 9. Changes: actions, records and the second write path
+
+A bonfire can declare *actions* in its tool catalogue: a tool with an `x-effect` says what using it does to records (link
+a sponsor to a part of the event, set a tier, add to a list). With `MK_SERVE_CHANGES` on, `mk serve` reads chat messages
+for them and keeps what it finds as *changes*. The words and the routes are in
+[the runtime contract](runtime-contract.md#changes-records-and-actions); this section is how it is built.
+
+### The parts (`memory_kernel/changes/`)
+
+| module | job |
+|---|---|
+| `declare` | an action is a catalogue tool with an `x-effect`; `check_tool` refuses a bad `fill`, `optional` or effect when the catalogue is parsed |
+| `model` | `Source`, `Person`, `Record`, `Binding`, `Need`, `Change`: frozen, with the contract's JSON |
+| `find` | reads a `TurnPlan` only: which actions its frames name (`card.<action>.<n>` or `frame.<action>.<word>`, the name in lower case, mapped back to the name as the catalogue writes it) and whether it is a bare yes or no |
+| `candidates` | who a message could mean: known records and choices on whole words, and the proper-noun phrases that are on no record; per slot of an action, for one text or for every message a proposal cites |
+| `judge` | the one call to the decision model: whether the message states the action, and which candidate fills each slot |
+| `proposal`, `standing` | checking an agent's proposal against its messages, and finding the change that already says the same (and whether it holds another text for a message sent); a resolve's answers and corrections |
+| `fold` | the picture: recorded changes folded over the records |
+| `store` | the graph: `Action`, `Record` and `Change` nodes |
+| `service` | `Changes`: examine, propose, resolve, revoke, the picture |
+
+`serve/changes_routes.py` is the HTTP layer and `serve/runtime.py` builds a bonfire's `Changes` per request (`changes_for`).
+
+### Two ways in
+
+- **Examining** (`overheard`). The reader is the bonfire's runtime grammar on a *probe*: the same read as `/plan`, on a
+  chat named `changes:<chat_id>`, with nothing kept and no standing recorded. `find` names the actions, `candidates` draws the
+  options, the judge chooses, and the result is a `waiting` or `ignored` change. Nothing is recorded: a person decides.
+- **Proposing** (`requested`). An agent a person addressed names the action, the slot values and the messages. `proposal`
+  checks each value against the action and, word for word, the messages; the judge is asked once; only a clean request
+  from an organiser for an action whose `x-consent` is `speaker_turn` is recorded at once. A change that already says the
+  same is returned or taken over rather than duplicated (`standing`). Every change that holds another text for a message
+  the proposal sends is marked `edited_after` first, before any check (the same mark step examining runs), and is never
+  returned without a judge call: a recorded one the judge confirms is rewritten from the texts sent and stays recorded.
+
+A person then resolves a waiting change (record or dismiss) or revokes a recorded one. The picture is folded from the
+recorded ones.
+
+### Three node kinds and their links
+
+`ChangeStore` is the serving process's second write path. It writes `Action` (one per catalogue action, `retired` once it
+leaves the catalogue), `Record` and `Change` nodes, each with the bonfire's `group_id` and none of them an `Entity` or an
+`Episodic`, and the edges `OF` (change to action), `BINDS {slot}` (change to a record) and `CITES` (change to the `Episodic`
+node of a message). `OF` and `BINDS` are guaranteed by the store. `CITES` is best effort: a message is built into the graph
+minutes after it is said, so the store links only the messages already there and never makes one; a change's `message_ids`
+are the authority. The edges carry no `group_id`, because the build's `read_group` reads every edge that has one.
+
+### Writes
+
+- One lock per bonfire (`Runtimes.change_lock`) is held for a whole operation, from its first read to its last write,
+  the judge call included. It is an in-process lock: **two serve processes writing one bonfire are not serialised.**
+- Each write runs as a task of its own that the request only awaits, so a cancelled request does not cancel a write.
+- Constraints on the three labels are made when a bonfire is sealed and by an append's `write` stage, not by serve.
+- A rebuild of a bonfire (`mk bonfire empty GROUP --rebuild`) deletes every node of the group, the actions, records and
+  changes among them and the `BonfireMeta` with its catalogue.
+- `PUT /catalogue` writes the catalogue first and the `Action` nodes second, then reloads the runtime; a retry of the same
+  PUT repairs a half install. A count per bonfire (`Runtimes.reloads`) moves when a reload begins and when it ends; the
+  examine and reply routes take it before they read the bonfire's meta, so a batch a reload overlaps stops (the rest
+  `unexamined`, a reply `null`) and no runtime is made or kept from its old meta.
+
+### What is logged
+
+Ids, counts, reason codes (without the slot an agent named) and exception type names. Not a message's text, a sentence,
+a name or a judge's answer.
+
+### What is not known yet
+
+The store's Cypher statements have not been executed in this tree's test runs unless `MK_TEST_NEO4J_URI` is set (the `needs_neo4j` tests skip without it); the in-memory twin mirrors the semantics and runs no Cypher. How
+well the demo catalogue finds rewordings and keeps out sentences that must not be recorded is **not measured yet**: see
+[the runtime contract](runtime-contract.md#the-held-out-numbers).

@@ -565,6 +565,23 @@ cache-only by default) answers `degraded` ("no cached context") until a paid cal
 **Runtime grammar.** The plan, resume, teach and confirm routes are described under
 [Runtime grammar](#over-http-mk-serve).
 
+**Changes (2.3).** With `MK_SERVE_CHANGES` on (`1`, `true`, `yes` or `on`; off by default), `mk serve` also reads chat
+messages for the *actions* a bonfire's catalogue declares (`x-effect`) and keeps what they state as changes to its records
+until a person decides. The words, the bodies, every reason code and the caps are in
+[docs/runtime-contract.md](docs/runtime-contract.md#changes-records-and-actions).
+
+| request (under `/v1/bonfires/{id}`) | answer |
+|---|---|
+| `POST changes/examine` `{"messages": [Source], "dry_run"}` | `200 {changes, unexamined}`; at most one paid call (Jev, through OpenRouter) per action found in a message |
+| `POST changes` `{"action", "slots", "sources", "asked_by", "organiser"}` | `200 {outcome: "recorded" \| "waiting" \| "refused", change, reason}`, a refusal included; at most one paid call |
+| `POST changes/{change}/resolve` `{"decision", "by", "slots"}` | `200 {change}`; `404` unknown change; `409` not waiting or a need left unanswered; `422` an answer that is no good |
+| `POST changes/{change}/revoke` `{"by"}` | `200 {change}`; `404`; `409` not recorded |
+| `GET changes?status=&origin=&since=` | `200 {changes}`, newest first |
+| `GET records`, `PUT records` `{"records"}` | `200 {records}` (the `PUT` fills ids) |
+| `GET picture` | `200` the recorded changes folded over the records |
+| `POST reply` `{"text"}` | `200 {reply: "yes" \| "no" \| null}` |
+| any of them | `404` while `MK_SERVE_CHANGES` is off ("changes are off for this deployment"), or an unknown bonfire; `422` a malformed body; `503` the graph or the service fails |
+
 ## Runtime grammar
 
 The kernel parses language twice, with two grammars that do different jobs:

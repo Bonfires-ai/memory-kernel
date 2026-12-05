@@ -1,5 +1,52 @@
 # Changelog
 
+## 2.3.0 (2026-12-05)
+
+- **Chat messages can become changes to a bonfire's records.** A tool in the catalogue that declares `x-effect` is now an
+  *action* ("link sponsor sponsors target", "set sponsor tier tier", "add to promised {what, due}"). `mk serve` reads a
+  chat message with the bonfire's runtime grammar, finds the actions it names, and asks the decision model (Jev, through
+  OpenRouter) whether the message states them and which known record fills each slot. The result is a `waiting` change that
+  a person records or dismisses, or an `ignored` one (negated, conditional, asked, hypothetical, not about this). An agent
+  a person addressed can also propose a change; only a clean request from an organiser is recorded at once, and nothing
+  becomes recorded through a proposal without a judge call in that call. A message that comes back with another text
+  marks every change that cites it `edited_after`, and a proposal over the new text is judged again. Recording a waiting
+  change can correct a text or a date slot's value. A recorded change is folded into a *picture* of the records. A
+  change, a record and an action are stored as `Change`, `Record` and `Action` nodes (`changes/store.py`). The words, the routes, every reason code and the caps are in
+  [docs/runtime-contract.md](docs/runtime-contract.md#changes-records-and-actions); how it is built is in
+  [docs/architecture.md](docs/architecture.md#9-changes-actions-records-and-the-second-write-path).
+- **Declaring an action.** New in the catalogue: `x-effect` on a tool, `x-args.<slot>.fill` (`{"record": kind}`,
+  `{"choices": [...]}`, `"date"` or text) and `x-args.<slot>.optional`. A bad one refuses the whole catalogue (400) and names
+  the tool; an action may not declare a slot named `speaker`, in any case (the word is the change's own binding of who
+  said the message). An ordinary tool may keep a parameter named `speaker`, and `input_schema.required` is read only for
+  its string entries, so a catalogue without `x-effect` loads and serves as before. An action's name may hold capitals, `-`,
+  `.` and `_`, as any tool name. `PUT /catalogue` now also writes one `Action` node per action (after the catalogue itself,
+  so sending the same PUT again repairs a half install); `mk catalogue install` writes the catalogue only.
+- **New setting: `MK_SERVE_CHANGES`** (default off). With it off every changes route is a `404` ("changes are off for this
+  deployment") and nothing is built. With it on, `mk serve` serves nine new routes under `/v1/bonfires/{id}`:
+  `POST changes/examine`, `POST changes`, `POST changes/{id}/resolve`, `POST changes/{id}/revoke`, `GET changes`,
+  `GET` and `PUT records`, `GET picture` and `POST reply`. Only `examine` and `POST changes` make a paid call (one Jev
+  call per judged message or proposal, 10 seconds, on the OpenRouter key `mk serve` already resolves).
+- **Existing routes are unchanged.** `/plan`, `/resume`, `/teach`, `/context`, `/catalogue` and the rest answer as they did,
+  with the one addition above to `PUT /catalogue`. The runtime's `plan` takes a `probe` argument for the changes reader (the
+  plan is neither kept nor recorded); `/plan` never sets it.
+- **Limits, stated plainly.** One lock per bonfire serialises every write, the judge call included, but only inside one
+  `mk serve` process: two serve processes writing one bonfire are not serialised. The `CITES` edge to a message's
+  `Episodic` node is best effort (a message is usually not in the graph yet); a change's `message_ids` are the authority.
+  A rebuild of a bonfire (`mk bonfire empty GROUP --rebuild`) deletes its actions, records and changes with the rest of
+  the group. The store's Cypher statements have not been executed in this tree's test runs unless `MK_TEST_NEO4J_URI` is set (its `needs_neo4j` tests skip without it); the in-memory twin mirrors the semantics and runs no Cypher. They were run that way once before this release, against Neo4j 5.26 (the 18 store tests passed).
+  Logs carry ids, counts, reason codes and type names, never message text or names. A catalogue reload during an
+  `examine` request leaves the rest of that request `unexamined`, to be sent again (a `reply` read across one is `null`).
+- **The held-out numbers: NOT MEASURED YET.** `tests/fixtures/changes/held-out.json` holds 16 rewordings and 9 sentences
+  that must not be recorded (invented data), written after the demo catalogue's final wordings were committed. They have
+  not been run through a live kernel, so this entry states no figure: not how many rewordings are found by a card or by a
+  frame part, how many the judge calls stated, how many must-not sentences end as anything but `ignored`, or how many words
+  that are not names are offered as new names. To measure them, with `MK_SERVE_CHANGES=true`, the demo catalogue
+  (`tests/fixtures/actions-catalogue.json`) installed and the batch's roster seeded:
+  `python 17-held-out-run.py BASE_URL BONFIRE_ID tests/fixtures/changes/held-out.json --seed-roster`
+  (a standalone script kept by the team outside this repository, not in the public repo: it posts every message to `examine` with `dry_run: true` and prints the counts). A must-not sentence that
+  ends `waiting` without a `second_look` need is a defect. 2.3.0 was released before the first run (the changes routes
+  are off by default), so one found there is fixed in a patch release, and that entry states the numbers.
+
 ## 2.2.1 (2026-12-04)
 
 - **`mk serve` no longer loses the first question after a quiet spell.** A managed Neo4j drops a connection that sat

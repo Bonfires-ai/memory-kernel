@@ -1,0 +1,62 @@
+{
+ "plan": {
+  "answer": null,
+  "answer_shape": null,
+  "bonfire_id": "bonfire-fixture",
+  "diagnostics": [
+   "no construction read the turn"
+  ],
+  "failure": null,
+  "frames": [],
+  "hand": [],
+  "left": [
+   "No, leave it."
+  ],
+  "licence": null,
+  "memory_results": {},
+  "plan_id": "plan-reply_no_thanks",
+  "program": [],
+  "reading": {
+   "applied": [],
+   "complete": false,
+   "ms": 522.1375900000567,
+   "normalised": "? no , ?leave? it . ?",
+   "retried": false,
+   "root": null
+  },
+  "status": "unread",
+  "tool_steps": [],
+  "trace": {
+   "comprehension_ms": 522.1375900000567,
+   "execution_ms": null,
+   "queries": [],
+   "steps": []
+  },
+  "turn": {
+   "addressee": null,
+   "at": "2026-12-04T20:11:00.110698+00:00",
+   "chat_id": "fixture-capture",
+   "message_id": "fixture-15",
+   "participants": [
+    "Ana",
+    "Bruno",
+    "Carla",
+    "Dana"
+   ],
+   "speaker": "Dana",
+   "text": "No, leave it."
+  }
+ },
+ "turn": {
+  "chat_id": "fixture-capture",
+  "message_id": "fixture-15",
+  "participants": [
+   "Ana",
+   "Bruno",
+   "Carla",
+   "Dana"
+  ],
+  "speaker": "Dana",
+  "text": "No, leave it."
+ }
+}

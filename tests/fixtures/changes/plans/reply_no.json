@@ -1,0 +1,72 @@
+{
+ "plan": {
+  "answer": null,
+  "answer_shape": null,
+  "bonfire_id": "bonfire-fixture",
+  "diagnostics": [
+   "the turn is a reply (no): it answers the turn before"
+  ],
+  "failure": null,
+  "frames": [
+   {
+    "analysis": 0,
+    "complete": true,
+    "composed_with": null,
+    "construction": "reply.no",
+    "kind": "reply",
+    "name": "no",
+    "roles": {}
+   }
+  ],
+  "hand": [],
+  "left": [],
+  "licence": null,
+  "memory_results": {},
+  "plan_id": "plan-reply_no",
+  "program": [],
+  "reading": {
+   "applied": [
+    "reply.no"
+   ],
+   "complete": true,
+   "ms": 18.858,
+   "normalised": "? no ?",
+   "retried": false,
+   "root": "reply.no"
+  },
+  "status": "unread",
+  "tool_steps": [],
+  "trace": {
+   "comprehension_ms": 18.858,
+   "execution_ms": null,
+   "queries": [],
+   "steps": []
+  },
+  "turn": {
+   "addressee": null,
+   "at": "2026-12-04T20:10:59.876071+00:00",
+   "chat_id": "fixture-capture",
+   "message_id": "fixture-14",
+   "participants": [
+    "Ana",
+    "Bruno",
+    "Carla",
+    "Dana"
+   ],
+   "speaker": "Dana",
+   "text": "no"
+  }
+ },
+ "turn": {
+  "chat_id": "fixture-capture",
+  "message_id": "fixture-14",
+  "participants": [
+   "Ana",
+   "Bruno",
+   "Carla",
+   "Dana"
+  ],
+  "speaker": "Dana",
+  "text": "no"
+ }
+}

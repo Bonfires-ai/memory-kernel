@@ -551,7 +551,8 @@ binds the reference when the body is taught; a stored body never holds the turn 
 A bonfire's catalogue (`BonfireMeta.catalogue_json`, absent until the first `PUT`: no tools) is `kernel-catalogue/v1`. Each tool has:
 
 - `name`, `input_schema` (its properties are the parameters) and `x-side-effect` (required, boolean).
-- `x-args`: one entry per parameter with `role` (required) and optional `kind`, `constraint`, `many`.
+- `x-args`: one entry per parameter with `role` (required) and optional `kind`, `constraint`, `many`, `fill` and `optional`
+  (the last two are read for actions: see [Changes, records and actions](#changes-records-and-actions)).
 - `x-consent`: `confirm` (default) or `speaker_turn`.
 - `x-runner` (optional, 1.5.2): `office` (default) or `agent`, where the tool's step runs. The kernel keeps it
   (`ToolSpec.runner`, the registry's `OpSpec.runner`) for the teach-time rule of [Structured steps](#structured-steps);
@@ -579,3 +580,351 @@ persisted.
   [Recovery](#recovery)).
 - A plan made while the bonfire teaches waits up to `MK_SERVE_TEACH_WAIT_MS` (default 15000), then answers `unread`
   ("runtime busy: teaching", or "runtime busy: reloading the tool catalogue" while a `PUT` reloads it).
+- A tool that declares `x-effect` is an **action**: see [Changes, records and actions](#changes-records-and-actions).
+  Its `fill`, `optional` and `x-effect` are checked by the same gate as the rest of the file, so a bad one refuses the
+  whole catalogue (400) and names the tool.
+
+## Changes, records and actions
+
+This is what `mk serve` does with chat messages, once `MK_SERVE_CHANGES` is on (2.3). The kernel reads what a chat
+states about a bonfire's records (a sponsor, a part of the event, a person), keeps it as *changes* until a person agrees,
+and folds the agreed ones into a *picture*. It never runs a tool; a change is a record in the graph, not an effect in a
+world. The routes below are the contract with the chat runtime that calls them.
+
+### Three words
+
+- A **record** is a thing the picture is about: `{id, kind, name, aliases, chat_user_ids}`. The `kind` is free text
+  that an action's slot names (`sponsor`, `part`); the kernel fixes one, `person`, for the record a chat user id belongs
+  to. A name or an alias matches a message on whole words, ignoring case.
+- An **action** is a catalogue tool that declares what it does to records, so the kernel can find it in a chat message:
+  "record that a sponsor sponsors a part", "set a sponsor's tier". A tool without `x-effect` is an ordinary tool and
+  is not an action.
+- A **change** is one use of an action: what filled each slot (`bindings`), the messages it rests on (`sources`), the
+  action's first wording with the values in place (`sentence`), the construction that found it (`matched`) and where it
+  stands (`status`).
+
+A change has one of five **statuses**:
+
+| status | meaning |
+|---|---|
+| `waiting` | read, not decided. `needs` says what is still missing (below). |
+| `recorded` | a person said yes (or an organiser's clean request was taken, see [Proposing](#proposing-a-change)). Only recorded changes reach the picture. |
+| `dismissed` | a person said no to a waiting change. |
+| `ignored` | the judge read the message as something other than a statement (`reason`: `negated`, `conditional`, `asked`, `hypothetical` or `not_about_this`). Kept so the same message is not judged twice. |
+| `revoked` | a recorded change taken back; it leaves the picture. |
+
+A change has one or two **origins**. `overheard`: the kernel read a message nobody had asked about, found an action in
+it and made the change itself (examining, below). `requested`: an agent proposed it because a person addressed the agent
+(`POST /changes`). A requested proposal that takes over an overheard waiting change carries both.
+
+A waiting change's `needs` are objects `{kind, slot}`: `choose` (a record or choices slot the judge could not decide),
+`new_name` (a name that is on no record yet; a person confirms it), `value` (a text or date slot the reading left empty),
+`speaker` (the speaker is not a known person), `second_look` (the judge could not decide whether the message states the
+action) and `yes` (only an organiser's yes is missing).
+
+### Declaring an action in the catalogue
+
+An action is an ordinary catalogue tool ([The catalogue](#the-catalogue)) with these additions. Every key the changes
+feature reads:
+
+- `x-effect` (what makes the tool an action): one string, one of
+  `link <A> <rel> <B>` (a line from record A to record B), `set <A> <field> <S>` (A's field gets slot S's value) and
+  `add <A> <list> {<s1>, <s2>}` (a list of A gets an item made of those slots). `A` is a record slot, or the word
+  `speaker` (the person who said the message). `B` is a record slot. `S`, `s1`, ... are slots of the tool. `rel`,
+  `field` and `list` are names (`[A-Za-z_][A-Za-z0-9_]*`). A slot the effect stands on (`A` and, for `link`, `B`) cannot
+  be optional.
+- `x-args.<slot>.fill` (what may fill the slot), one of:
+  `{"record": "<kind>"}` (a known record of that kind, or a new name),
+  `{"choices": ["a", "b"]}` (one of the listed values, matched on whole words; the list is not empty),
+  `"date"` (words the kernel turns into a day when they name one: an ISO date, or what the temporal reader resolves
+  against the message's own time to a day; the words are kept either way) and plain text (no `fill`, or any slot with
+  no `fill`). Anything else refuses the catalogue.
+- `x-args.<slot>.optional` (boolean, default false): a missing value does not make the change wait. An optional slot
+  cannot also be in `input_schema.required`. Only the string entries of a `required` list are read; a `required` that
+  is not a list names nothing (as in 2.2, which never read it), so it does not refuse the catalogue.
+- `x-forms`: the wordings. The grammar finds an action through them; the **first** wording is the `sentence` a change
+  shows (an unbound slot shows as "…"). Every wording must bind every parameter ([The catalogue](#the-catalogue)).
+- `x-consent`: `speaker_turn` lets a clean request from an organiser be recorded at once; `confirm` (the default) always
+  waits for a person's yes.
+- `description` (the tool's, not an `x-` key) is sent to the judge as the action's description (the tool's name when it
+  has none).
+
+No action may declare a slot named `speaker`, in any case (`Speaker` too): the word is reserved for the change's own
+binding of who said the message (`x-effect` may stand on it). Such a catalogue is refused (400, "tool '<name>':
+'<slot>' is reserved and cannot be a slot"). The check runs on actions only: an ordinary tool (no `x-effect`) may keep a
+parameter named `speaker`, as in 2.2.
+
+An action that leaves the catalogue is not deleted: its `Action` node is marked `retired`, and the changes that name it
+keep the `effect` they were made with, so they still fold into the picture.
+
+**`PUT /v1/bonfires/{id}/catalogue` on a bonfire that uses actions.** The file is validated first (400, the previous
+catalogue stays). Then the bonfire is marked as reloading, the PUT waits for plans in flight (at most
+`MK_SERVE_TEACH_WAIT_MS`, then 503 and nothing changed), writes the catalogue to the bonfire's `BonfireMeta`, **then**
+writes one `Action` node per action (marking the others `retired`), and reloads the bonfire's runtime: its engine stops,
+its plans and its turn window are lost. A failure of either write is a 503 whose reason says the catalogue is written first
+and its actions second, so a half install is repaired by sending the same PUT again. The `Action` nodes are written
+whether or not `MK_SERVE_CHANGES` is set; `mk catalogue install` writes the catalogue only, not the `Action` nodes (a `PUT`
+of the same file writes them). Messages read while the bonfire reloads come back `unexamined` and are tried again, and so
+does the rest of an `examine` request that a reload began or ended during (its actions are the old catalogue's, and no
+runtime is made from them).
+
+### The routes
+
+All routes are under `/v1/bonfires/{id}`. They are served only when `MK_SERVE_CHANGES` is true (`1`, `true`, `yes` or
+`on`, any case; unset or anything else is off, the default). With it off every one of them answers `404` with the serve
+refusal body `{"engine": "kernel", "degraded": true, "reason": "changes are off for this deployment"}`, before the
+bonfire is looked up and with nothing built. With it on, an unknown bonfire is `404` (`unknown bonfire '<id>'`) and a
+bonfire that does not load is `503`, as on the other runtime routes.
+
+Every answer object carries all its keys, nulls included. Every refusal (`404`, `409`, `422`, `503`) is the serve
+refusal body above, with the code or text in `reason`. A body is read strictly: an unknown field, a wrong type, a
+string that is not valid UTF-8 or a value past a cap is a `422` naming the problem. Any failure the routes do not
+expect (the graph is down, the service does not build) is a `503` whose reason is `changes: <exception type>`, never a
+traceback.
+
+Shapes (every `at` is ISO 8601; `Change` and `Picture` are as the reading above describes them):
+
+```
+Source  {"message_id", "chat_id", "speaker_id", "speaker_name", "text", "at"}    all six required
+Person  {"id", "name"}
+Record  {"id", "kind", "name", "aliases": [str], "chat_user_ids": [str]}
+SlotIn  {"record": "<id>"} | {"new": "<name>"} | {"value": "<text>"}            exactly one key
+Change  {"id", "action", "status", "origin": [...], "needs": [{"kind", "slot"}], "bindings": [...], "sources": [Source],
+         "sentence", "matched", "reason", "receipt", "asked_by", "resolved_by", "revoked_by",
+         "said_at", "created_at", "resolved_at", "revoked_at", "edited_after"}
+Binding {"slot", "fill": "record"|"choices"|"date"|"text", "value", "record_id", "new", "date",
+         "candidates": [{"record_id", "name", "new"}]}
+Picture {"records": [{"record", "fields": {name: {value, change_id, said_at}},
+                      "lists": {name: [{item: {slot: text}, change_id, said_at}]},
+                      "links": [{rel, to: Record, change_id, said_at}]}]}
+```
+
+A change's `receipt` is the judge's answer as kept, `{question_sha256, model, probabilities, cost_usd, ms}`, or null when
+no answer was kept (the call failed). `cost_usd` is the cost the provider reported when that is a finite number of at
+least zero, and null otherwise.
+
+| route | body | 200 answer |
+|---|---|---|
+| `POST /changes/examine` | `{"messages": [Source], "dry_run"?: bool}` | `{"changes": [Change], "unexamined": [message_id]}` |
+| `POST /changes` | `{"action", "slots": {slot: SlotIn}, "sources": [Source], "asked_by"?: Person or null, "organiser": bool}` | `{"outcome": "recorded"\|"waiting"\|"refused", "change": Change or null, "reason": str or null}` |
+| `POST /changes/{change}/resolve` | `{"decision": "record"\|"dismiss", "by": Person, "slots"?: {slot: SlotIn}}` | `{"change": Change}` |
+| `POST /changes/{change}/revoke` | `{"by": Person}` | `{"change": Change}` |
+| `GET /changes?status=&origin=&since=` | | `{"changes": [Change]}`, newest `created_at` first |
+| `GET /records` | | `{"records": [Record]}` |
+| `PUT /records` | `{"records": [Record]}`, only `kind` and `name` required | `{"records": [Record]}` with ids filled |
+| `GET /picture` | | `Picture` |
+| `POST /reply` | `{"text"}` | `{"reply": "yes"\|"no"\|null}` |
+
+Statuses and reasons, route by route:
+
+- `examine`: `200`; `422` a bad body. A message the kernel could not examine is in `unexamined`, not an error.
+- `POST /changes`: `200` for a well-formed body (the `404` and `503` above aside), **a refusal included** (`outcome: "refused"`, `change: null`,
+  `reason` one code of the closed list below); `422` a bad body.
+- `resolve`: `200`; `404` `unknown change '<id>'`; `409` `not_waiting` (the change is not waiting) or `still_needs:<slot>`
+  (recording needs an answer for that slot and `slots` has none); `422` an answer for a slot the action does not have
+  (`unknown_slot:<slot>`) or an answer that is no good (`unknown_record:<slot>`, `not_a_choice:<slot>`,
+  `not_in_messages:<slot>`), with nothing written; `422` also a bad body.
+- `revoke`: `200`; `404`; `409` `not_recorded`; `422` a bad body.
+- `GET /changes`: `200`; `422` for a `status` outside the five, an `origin` outside `overheard` and `requested`, or a
+  `since` that is not ISO 8601. `since` keeps the changes created at or after that moment, whatever offset it is written
+  in (one with no offset is UTC); one whose UTC time is past the calendar's end keeps no change, and one before its start
+  keeps every change.
+- `PUT /records`: a record with the same `kind` and the same name (case and spacing aside) as a stored one updates it,
+  keeps its id and has its aliases and chat user ids **replaced** by the ones sent; any other is new. `422` a bad body.
+- `GET /records`, `GET /picture`, `POST /reply`: `200` (`reply` is null when the text is not a bare yes or no, and also
+  when the reader fails or a catalogue reload began or ended after the request read the bonfire's meta); `422` a bad
+  `reply` body.
+
+The closed list of reason codes, written `code` or `code:<slot>`:
+
+- a proposal's `reason` when `outcome` is `refused`: `unknown_action`, `no_sources`, `unknown_slot:<slot>`,
+  `missing_slot:<slot>`, `unknown_record:<slot>`, `not_a_choice:<slot>`, `not_in_messages:<slot>`, and the judge's
+  `negated`, `conditional`, `asked`, `hypothetical`, `not_about_this`;
+- an `ignored` change's `reason`: one of the judge's five;
+- a `409`'s `reason`: `not_waiting`, `not_recorded`, `still_needs:<slot>`;
+- a resolve `422`'s `reason`: `unknown_slot:<slot>`, `unknown_record:<slot>`, `not_a_choice:<slot>`,
+  `not_in_messages:<slot>` (`<slot>` may be `speaker`).
+
+**Caps** (a larger body is a `422`): a message's `text`, a `reply` text and a slot value, 20,000 characters; 500 messages
+in one examine; 100 sources and 64 slots in one proposal or answer; 1,000 records in one `PUT /records`; 64 aliases and 64
+chat user ids in one record; every id, `at`, name, kind, action and slot name, 256 characters. `speaker_id` and
+`speaker_name` may be empty strings; `message_id`, `chat_id` and every other id may not. `PUT /catalogue` keeps its own
+cap (1,000,000 bytes).
+
+### Paid calls
+
+**Two of these routes make a paid call: `POST /changes/examine` and `POST /changes`.** Both ask the decision model
+(jev, `typesafe/jev-1.13`, through OpenRouter) one question per judged message or proposal. The call uses the OpenRouter
+key `mk serve` resolves from its own environment (`OPENROUTER_API_KEY`, the one its other paid calls use) and times out
+after 10 seconds. With no key the call fails like any other failure of it.
+
+- `examine` judges once for each action the reader finds in a message, unless the message already has its change for
+  that action and its text has not changed (or a person has acted on that change). A reading that a live change then covers is still paid for, and not written. A message that names no action costs nothing. A judge failure leaves that message
+  `unexamined` and writes no reading of it.
+- `POST /changes` judges once, unless a recorded change already says the same over the texts sent (returned as it is)
+  or a waiting one that a person asked for, over the texts sent, answers a caller who is not an organiser. A change that
+  holds another text for a message the proposal sends is never returned without a judge call. A judge failure does not
+  refuse the proposal: the change waits with a `second_look` need.
+- `resolve`, `revoke`, `GET /changes`, `GET`/`PUT /records`, `GET /picture` and `POST /reply` never call the judge.
+  Reading a message (examine, reply) uses the bonfire's runtime engine, which makes no paid call.
+
+### Examining
+
+`examine` takes messages as they were said and finds the actions they state. It never records anything: recording is
+a person's decision.
+
+1. **One message at a time.** Each message is read by the bonfire's runtime grammar (the same reader as `/plan`, on the
+   chat `changes:<chat_id>`, so an examined message never enters a real chat's turn window), then candidates are drawn from the whole text,
+   the judge is asked once per action found, and the result is stored as a `waiting` change (with its needs) or an
+   `ignored` one. The reader's own words for a slot are dirty ("Zeta Labs will"), so the candidates come from the text:
+   known records of the slot's kind named on whole words (the longest match wins, an alias counts), choices values on whole
+   words, and each proper-noun phrase that the parser takes for a participant and that is on no record: a *new name*.
+   A word that is not a name can be offered as one; the judge chooses among the candidates and a person confirms a new name.
+   The judge's choice is accepted only when its top answer is at least 0.75 and leads the next by at least 0.20; otherwise
+   the slot stays undecided (`choose`), or for the main question the change gets `second_look`.
+2. **The probe read.** The reading is a probe: the plan is not kept (no `resume`, no place in the plan table or the turn
+   window) and records no standing on the constructions it applied.
+3. **`matched`** is the construction id of the first frame that named the action: `card.<action>.<n>` when one of the
+   action's wordings (a card) read the sentence, `frame.<action>.<word>` when only a frame part did. The id holds the
+   action's name in lower case; the change's `action` is the name as the catalogue writes it, and a name with a capital,
+   a `-`, a `.` or a `_` is found as any other.
+4. **`unexamined` means the message was not looked at, now.** It comes back that way when the bonfire is teaching or reloading
+   its catalogue (or began or ended a reload after the request's meta was read), every engine is busy, the runtime does
+   not start or raises, the engine faults (the grammar does not load, the engine crashes or times out), the judge call
+   fails, or the store fails. Send it again. A reading that names nothing is
+   different: the message was read and no action is in it, so it is not listed anywhere; this includes a text the engine refuses or
+   runs away on.
+5. **Two skip rules, per request.** After a message that could not be read because the bonfire teaches or reloads or the engines
+   are busy, or once a catalogue reload has begun or ended since the request read the bonfire's meta, the rest of that
+   request come back `unexamined` without a try. After two engine faults in a row the rest do too; one
+   fault does not skip the rest, and a good read resets the count.
+6. **Nothing new is listed twice.** A message whose own overheard change was asked for, recorded, dismissed or revoked is
+   returned as it is, not judged again. A waiting reading that a live change over the same message already says (the
+   same action, the same record and choices values) is still judged first (a paid call) and then not written or listed.
+7. **`dry_run: true`** writes nothing, marks included, and returns the changes as they would be written.
+8. **`edited_after`.** When a stored change cites a message and that message now arrives with another text, in an
+   `examine` or in a proposal (before any of the proposal's checks), the change is marked `edited_after: true`, whatever
+   its origin and status. The marks are written before the judge is asked, so a judge failure or a refusal does not lose
+   them. The
+   mark is cleared only by a rewrite from the new text: examining rewrites an overheard change from it, and a proposal
+   that the judge confirms over the texts it sent rewrites the change it is recognised as (see
+   [Proposing](#proposing-a-change)), provided it sent every message that change rests on. A take-over over the texts
+   the change already holds keeps the mark. A marked recorded change stays in the picture; a person decides.
+
+### Proposing a change
+
+`POST /changes` is how an agent that a person addressed asks for a change. The kernel does not trust the agent: each slot
+is checked against the action and the messages before the judge is asked.
+
+- A slot answer is `{"record": id}` (a record of the slot's kind), `{"new": name}`, or `{"value": text}` (one of the
+  `choices`, or text or date words). A text, a date and a new name must appear in a source's text **on whole words**:
+  neither end may fall inside a word; the value kept is the source's own letters and case. A new name that is already a record's
+  name or alias binds that record. A choices value must be one of the listed ones.
+- **Recognised by what it says, not by an id.** The kernel looks for a live change (`waiting` or `recorded`) of the
+  same action that shares a source message and holds the same values (the speaker too, when the proposal can tell it); a
+  recorded one comes first, then one holding the texts sent, then the oldest. A recorded one is returned as it is, as
+  `recorded`, with nothing written. A waiting one that a person asked for is returned as it is to a caller who is not an
+  organiser. Any other waiting one, and a waiting overheard one whose decided slots agree, is **taken over**: the proposal
+  is judged over the texts it sent and the result is written under that change's id, which keeps its first asker and its
+  creation time and adds the `requested` origin. A dismissed, ignored or revoked change is never replaced: the proposal
+  becomes a new change. An id is a handle only.
+- **Over an edited message.** A change that holds another text for a message the proposal sends is never returned as it
+  is: it is marked `edited_after` first, and the proposal is judged over the texts sent. A recorded one that the judge
+  confirms (it says the messages state it and agrees with every proposed record and choice) is rewritten from those texts
+  and stays recorded under its id, with its values, its asker, who recorded it and its times; its receipt is the new
+  one. A recorded one the judge does not confirm stays as it was, marked; nothing revokes it. The proposal is then refused
+  when the judge reads the messages as not stating it, and otherwise waits, taking over a waiting change that says the
+  same or as a new change. A waiting one over another text is taken over as above.
+- **Nothing becomes recorded through `POST /changes` without a judge call in that call.** A proposal is recorded at once
+  only when the judge says the messages state it, agrees with every proposed record, the caller is an organiser with an
+  `asked_by`, no slot is a new name, the action's `x-consent` is `speaker_turn` and, when the effect stands on `speaker`, the speaker is known. Anything else waits
+  (`needs` says why, and always ends with `yes`), or is refused when the judge reads the messages as not stating it.
+- **The `speaker` binding.** When an action's effect stands on `speaker`, the change has a binding of its own named
+  `speaker`, bound to a person record when every source has one speaker and a person record lists that chat user id; else
+  the change needs `speaker`. A later confirming message by someone else never changes who said it.
+- `resolve` with `"decision": "record"` needs every `needs` answered by `slots` (`second_look` and `yes` are answered by the
+  call); it creates the new records, adds an alias when a name was mapped to a known record, lists the speaker's chat
+  user id on a person, and records. A `{"value": text}` for a text or a date slot is a correction, with or without a
+  need on that slot: it replaces the value, checked as an answer to a `value` need is (a person's words: trimmed, they
+  need not appear in the messages; a blank one is no answer and the value stays). A `record` or `new` answer for a record
+  slot that has no need, and a `value` for a choices slot that has none, are not read: changing what the judge chose is
+  not what `resolve` is for. A slot the action does not have is refused (`unknown_slot:<slot>`; a need on such a
+  slot, as on any slot of an action no longer in the catalogue, stays `still_needs:<slot>`), and so is an answer of the
+  wrong form, need or not (a `value` for a record slot, a `record` for a text, date or choices slot:
+  `unknown_record:<slot>`; a `new` for a text or date slot: `not_in_messages:<slot>`; a `new` for a choices slot:
+  `not_a_choice:<slot>`). `speaker` is a record slot of an action whose effect stands on the speaker and a slot the
+  action does not have otherwise. Nothing is written unless every answer is good. `"dismiss"` reads no answers. Both
+  need the change to be `waiting`.
+
+### The picture
+
+`GET /picture` folds the `recorded` changes over the records, in the order they were said (`said_at`, then `resolved_at`,
+then id), so logging an old remark late never overrides a newer one. A `set` keeps the last value, an `add` appends, a `link`
+appears once per relation and target. A change reads its effect from the one it was recorded with. A change whose subject
+record is gone, or that has no effect, is skipped.
+
+### The write path
+
+These are the guarantees and the limits, as built.
+
+- **Where it is written.** The changes feature writes through `ChangeStore`, the serving process's second write path
+  (the `NarrowWriter` is the first). It writes three node kinds, each carrying the bonfire's `group_id`: `Action` (one per
+  action, with its `effect` and `retired`), `Record` and `Change` (plain properties for what a query filters on, the rest
+  as JSON). Their edges: `OF` (change to action), `BINDS {slot}` (change to the record that filled a slot) and `CITES` (change
+  to the `Episodic` node of a message it rests on). None of the three carries `Entity` or `Episodic`, and no edge carries a
+  `group_id`.
+- **`CITES` is best effort.** A message becomes an `Episodic` node minutes after it is said, so the node usually does not
+  exist when the change is stored. The store links only the messages already in the graph, and never creates one. A change's
+  `message_ids` and `message_keys` properties are the authority for joining a change to its messages; do not rely on
+  the edge. `OF` is guaranteed (the store makes the `Action` node if it is missing) and so is `BINDS` (a binding to a record
+  the group does not hold writes nothing and raises).
+- **One lock per bonfire, held for a whole operation.** Propose, resolve, revoke, seed and the examining of one
+  message each hold the bonfire's lock from their first read to their last write, **the judge call included**, so
+  a slow judge delays every other write to that bonfire. The lock is an in-process lock: it serialises writes **within one
+  `mk serve` process only. Two serve processes writing one bonfire are not serialised.** The store has no conditional write.
+  Reads (`GET /changes`, `/records`, `/picture`, `/reply`) do not take it.
+- **Writes survive a cancelled request.** Examine, propose, resolve, revoke and `PUT /records` each run as a task of their
+  own: a caller that hangs up cancels the request and not the write, so the lock is never released while a write is still
+  running. A failure of such a write after the caller left is logged once, with the exception's type only.
+- **Not one transaction.** A change is replaced in one transaction (delete, put, its edges). A resolve that records writes
+  the new records, then each alias, then the change, as separate transactions; examining and proposing write their
+  `edited_after` marks first, before the judge is asked, and examining writes its readings after all judging. A crash between them leaves the earlier writes in place.
+- **Constraints are not made by serve.** The uniqueness constraints on `Change`, `Record` and `Action` (per `group_id`)
+  are ensured when a bonfire is sealed (`seal_seed`) and by an append's `write` stage; `mk serve` issues no DDL, so a bonfire
+  sealed before 2.3 lacks them until an append runs.
+- **A bonfire rebuild deletes its actions, records and changes.** `mk bonfire empty GROUP --rebuild` deletes **every node
+  that carries the group's `group_id`**, in batches (`graph_seed.empty_group`): the `Action`, `Record` and `Change` nodes
+  with the rest, the `BonfireMeta` too (and with it the installed catalogue) and the taught phrases. The changes are not
+  rebuilt from messages; seed the records and install the catalogue again after a rebuild.
+- **The store's Cypher has not been run against a database here.** The statements have not been executed in this tree's
+  test runs unless `MK_TEST_NEO4J_URI` is set: the `needs_neo4j` tests (`tests/unit/changes/test_store_neo4j.py`) skip
+  without it, and they were skipped when 2.3.0 was prepared. The in-memory twin (`tests/unit/changes/memory_store.py`)
+  mirrors the store's semantics in Python and runs no Cypher. Run that suite against a database before relying on the store.
+
+### Logs
+
+The routes log ids, counts and type names: one line per operation (`changes.examine`: the bonfire id and the counts of
+messages, changes and unexamined; `changes.propose`: the outcome and the change id, or the reason code without its
+slot, `unknown_slot` and not `unknown_slot:<slot>`, since a slot name is the agent's text (the answer keeps the whole
+reason);
+`changes.resolve` and `changes.revoke`: the change id and the new status; `changes.seed`: the count), and on a failure the
+exception's **type name**. A message's text, a sentence, a speaker's or a record's name, an answer of the judge and an
+exception's text are never logged; nor is a key. (The runtime's own lines about a runtime that does not start carry its
+reason with secrets redacted, as for `/plan`.)
+
+### The held-out numbers
+
+How well the demo catalogue's wordings find rewordings and keep out sentences that must not be recorded is measured
+with `tests/fixtures/changes/held-out.json` (16 rewordings and 9 sentences that must not be recorded, invented data).
+**NOT MEASURED YET.** The batch has not been run against a live kernel, so this contract states no figure. The
+runner is a standalone script kept by the team outside this repository (the public repo does not hold it; it posts the batch to `examine` with `dry_run: true` and prints the counts), run against a serve with
+`MK_SERVE_CHANGES=true`, the demo catalogue installed and the roster of the batch file seeded:
+
+```
+python 17-held-out-run.py BASE_URL BONFIRE_ID tests/fixtures/changes/held-out.json --seed-roster
+```
+
+It sends every message to `examine` with `dry_run: true` and prints how many rewordings were found by a card, by a frame
+part and not found, how many the judge called stated, which must-not sentences ended anything but `ignored` (a `waiting`
+without `second_look` is a defect), how many came back `unexamined` and how many new-name candidates were
+words that are not names.

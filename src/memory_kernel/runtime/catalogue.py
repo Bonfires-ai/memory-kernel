@@ -21,7 +21,7 @@ from memory_kernel.runtime.teach import _parse_form
 
 SCHEMA_VERSION = "kernel-catalogue/v1"
 _CONSENTS = ("confirm", "speaker_turn")
-_ARG_KEYS = {"role", "kind", "constraint", "many"}
+_ARG_KEYS = {"role", "kind", "constraint", "many", "fill", "optional"}
 
 
 class CatalogueError(ValueError):
@@ -165,6 +165,8 @@ def parse_catalogue(raw: bytes, where: str) -> Catalogue:
     rows = data.get("tools")
     if not isinstance(rows, list):
         raise CatalogueError(f"{where}: tools must be a list")
+    from memory_kernel.changes.declare import check_tool  # declare imports CatalogueError from here
+
     tools: list[ToolSpec] = []
     cards: list[CxnSpec] = []
     for row in rows:
@@ -188,6 +190,7 @@ def parse_catalogue(raw: bytes, where: str) -> Catalogue:
             raise CatalogueError(f"tool {name!r}: x-forms must be a list of strings")
         params = _params(row, name)
         returns = _returns(row, name, params)
+        check_tool(row, [p.name for p in params])
         tools.append(
             ToolSpec(name, params, side_effect, consent=consent, forms=tuple(forms), returns=returns, runner=runner)
         )

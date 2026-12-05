@@ -1,0 +1,62 @@
+{
+ "plan": {
+  "answer": null,
+  "answer_shape": null,
+  "bonfire_id": "bonfire-fixture",
+  "diagnostics": [
+   "no construction read the turn"
+  ],
+  "failure": null,
+  "frames": [],
+  "hand": [],
+  "left": [
+   "Can Zeta Labs sponsor the closing party?"
+  ],
+  "licence": null,
+  "memory_results": {},
+  "plan_id": "plan-asked_sponsor",
+  "program": [],
+  "reading": {
+   "applied": [],
+   "complete": false,
+   "ms": 170.88479199992435,
+   "normalised": "? can zeta labs ?sponsor? the closing party ? ?",
+   "retried": false,
+   "root": null
+  },
+  "status": "unread",
+  "tool_steps": [],
+  "trace": {
+   "comprehension_ms": 170.88479199992435,
+   "execution_ms": null,
+   "queries": [],
+   "steps": []
+  },
+  "turn": {
+   "addressee": null,
+   "at": "2026-12-04T20:10:58.606960+00:00",
+   "chat_id": "fixture-capture",
+   "message_id": "fixture-10",
+   "participants": [
+    "Ana",
+    "Bruno",
+    "Carla",
+    "Dana"
+   ],
+   "speaker": "Bruno",
+   "text": "Can Zeta Labs sponsor the closing party?"
+  }
+ },
+ "turn": {
+  "chat_id": "fixture-capture",
+  "message_id": "fixture-10",
+  "participants": [
+   "Ana",
+   "Bruno",
+   "Carla",
+   "Dana"
+  ],
+  "speaker": "Bruno",
+  "text": "Can Zeta Labs sponsor the closing party?"
+ }
+}

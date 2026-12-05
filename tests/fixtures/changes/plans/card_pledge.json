@@ -1,0 +1,226 @@
+{
+ "plan": {
+  "answer": null,
+  "answer_shape": null,
+  "bonfire_id": "bonfire-fixture",
+  "diagnostics": [],
+  "failure": null,
+  "frames": [
+   {
+    "analysis": 0,
+    "complete": true,
+    "composed_with": null,
+    "construction": "card.pledge.1",
+    "kind": "tool",
+    "name": "pledge",
+    "roles": {
+     "due": "December 20",
+     "what": "badges"
+    }
+   }
+  ],
+  "hand": [
+   {
+    "id": "card.pledge.1",
+    "kind": "hand",
+    "maker": "hand",
+    "rules": [
+     "procedure(?card-proc ? pledge)",
+     "seq(?card-proc, 1, ?card-step1)",
+     "pledge(?card-step1 ? ?what, ?due)"
+    ],
+    "standing": {
+     "confirmed": 0,
+     "uses_failed": 0,
+     "uses_ok": 0,
+     "uses_world": 0
+    },
+    "unit": "root"
+   },
+   {
+    "id": "np-the",
+    "kind": "base",
+    "maker": "base",
+    "rules": [
+     "definite(?x)",
+     "name-span(?x ? ?l, ?r)"
+    ],
+    "standing": {
+     "confirmed": 0,
+     "uses_failed": 0,
+     "uses_ok": 0,
+     "uses_world": 0
+    },
+    "unit": "filler"
+   },
+   {
+    "id": "np-bare",
+    "kind": "base",
+    "maker": "base",
+    "rules": [
+     "name-span(?x ? ?l, ?r)"
+    ],
+    "standing": {
+     "confirmed": 0,
+     "uses_failed": 0,
+     "uses_ok": 0,
+     "uses_world": 0
+    },
+    "unit": "filler"
+   }
+  ],
+  "left": [],
+  "licence": [
+   {
+    "needs_confirmation": true,
+    "reads": [],
+    "side_effect": true,
+    "tool": "pledge",
+    "writes": []
+   }
+  ],
+  "memory_results": {
+   "?card-proc-1": "pledge",
+   "?due-1": "December 20",
+   "?what-1": "badges"
+  },
+  "plan_id": "plan-card_pledge",
+  "program": [
+   [
+    "definite",
+    "?what-1"
+   ],
+   [
+    "name-span",
+    "?what-1",
+    19,
+    29
+   ],
+   [
+    "procedure",
+    "?card-proc-1",
+    "pledge"
+   ],
+   [
+    "seq",
+    "?card-proc-1",
+    1,
+    "?card-step1-1"
+   ],
+   [
+    "pledge",
+    "?card-step1-1",
+    "?what-1",
+    "?due-1"
+   ],
+   [
+    "name-span",
+    "?due-1",
+    33,
+    44
+   ]
+  ],
+  "reading": {
+   "applied": [
+    "card.pledge.1",
+    "np-the",
+    "np-bare"
+   ],
+   "complete": true,
+   "ms": 11.555,
+   "normalised": "? i will ?deliver? the badges by december 20 ?",
+   "retried": false,
+   "root": "card.pledge.1"
+  },
+  "status": "needs_tools",
+  "tool_steps": [
+   {
+    "actor": "Carla",
+    "args": {
+     "due": "December 20",
+     "what": "badges"
+    },
+    "checks": [],
+    "needs_confirmation": true,
+    "side_effect": true,
+    "step_id": "a9cc43ff32b84cc39be5bf3314379e3b:4:0",
+    "tool": "pledge"
+   }
+  ],
+  "trace": {
+   "comprehension_ms": 11.555,
+   "execution_ms": 0.4045730001962511,
+   "queries": [],
+   "steps": [
+    {
+     "args": {
+      "left": 19,
+      "right": 29
+     },
+     "ms": 0.02356300137762446,
+     "ok": true,
+     "op": "name-span",
+     "out": "badges",
+     "reused": false
+    },
+    {
+     "args": {
+      "referent": "badges"
+     },
+     "ms": 0.003395000021555461,
+     "ok": true,
+     "op": "definite",
+     "out": null,
+     "reused": false
+    },
+    {
+     "args": {
+      "name": "pledge"
+     },
+     "ms": 0.0036339988582767546,
+     "ok": true,
+     "op": "procedure",
+     "out": "pledge",
+     "reused": false
+    },
+    {
+     "args": {
+      "left": 33,
+      "right": 44
+     },
+     "ms": 0.00935600110096857,
+     "ok": true,
+     "op": "name-span",
+     "out": "December 20",
+     "reused": false
+    }
+   ]
+  },
+  "turn": {
+   "addressee": null,
+   "at": "2026-12-04T20:10:54.062186+00:00",
+   "chat_id": "fixture-capture",
+   "message_id": "fixture-2",
+   "participants": [
+    "Ana",
+    "Bruno",
+    "Carla",
+    "Dana"
+   ],
+   "speaker": "Carla",
+   "text": "I will deliver the badges by December 20."
+  }
+ },
+ "turn": {
+  "chat_id": "fixture-capture",
+  "message_id": "fixture-2",
+  "participants": [
+   "Ana",
+   "Bruno",
+   "Carla",
+   "Dana"
+  ],
+  "speaker": "Carla",
+  "text": "I will deliver the badges by December 20."
+ }
+}

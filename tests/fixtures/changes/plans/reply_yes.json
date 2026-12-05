@@ -1,0 +1,72 @@
+{
+ "plan": {
+  "answer": null,
+  "answer_shape": null,
+  "bonfire_id": "bonfire-fixture",
+  "diagnostics": [
+   "the turn is a reply (yes): it answers the turn before"
+  ],
+  "failure": null,
+  "frames": [
+   {
+    "analysis": 0,
+    "complete": true,
+    "composed_with": null,
+    "construction": "reply.yes",
+    "kind": "reply",
+    "name": "yes",
+    "roles": {}
+   }
+  ],
+  "hand": [],
+  "left": [],
+  "licence": null,
+  "memory_results": {},
+  "plan_id": "plan-reply_yes",
+  "program": [],
+  "reading": {
+   "applied": [
+    "reply.yes"
+   ],
+   "complete": true,
+   "ms": 3.869,
+   "normalised": "? yes ?",
+   "retried": false,
+   "root": "reply.yes"
+  },
+  "status": "unread",
+  "tool_steps": [],
+  "trace": {
+   "comprehension_ms": 3.869,
+   "execution_ms": null,
+   "queries": [],
+   "steps": []
+  },
+  "turn": {
+   "addressee": null,
+   "at": "2026-12-04T20:10:59.461548+00:00",
+   "chat_id": "fixture-capture",
+   "message_id": "fixture-12",
+   "participants": [
+    "Ana",
+    "Bruno",
+    "Carla",
+    "Dana"
+   ],
+   "speaker": "Dana",
+   "text": "yes"
+  }
+ },
+ "turn": {
+  "chat_id": "fixture-capture",
+  "message_id": "fixture-12",
+  "participants": [
+   "Ana",
+   "Bruno",
+   "Carla",
+   "Dana"
+  ],
+  "speaker": "Dana",
+  "text": "yes"
+ }
+}

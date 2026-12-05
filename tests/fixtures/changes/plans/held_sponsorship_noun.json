@@ -1,0 +1,62 @@
+{
+ "plan": {
+  "answer": null,
+  "answer_shape": null,
+  "bonfire_id": "bonfire-fixture",
+  "diagnostics": [
+   "no construction read the turn"
+  ],
+  "failure": null,
+  "frames": [],
+  "hand": [],
+  "left": [
+   "Zeta Labs confirmed their sponsorship of the hackathon prize."
+  ],
+  "licence": null,
+  "memory_results": {},
+  "plan_id": "plan-held_sponsorship_noun",
+  "program": [],
+  "reading": {
+   "applied": [],
+   "complete": false,
+   "ms": 404.6180999994249,
+   "normalised": "? zeta labs ?confirm? their sponsorship of the hackathon prize . ?",
+   "retried": false,
+   "root": null
+  },
+  "status": "unread",
+  "tool_steps": [],
+  "trace": {
+   "comprehension_ms": 404.6180999994249,
+   "execution_ms": null,
+   "queries": [],
+   "steps": []
+  },
+  "turn": {
+   "addressee": null,
+   "at": "2026-12-04T20:10:57.333105+00:00",
+   "chat_id": "fixture-capture",
+   "message_id": "fixture-7",
+   "participants": [
+    "Ana",
+    "Bruno",
+    "Carla",
+    "Dana"
+   ],
+   "speaker": "Bruno",
+   "text": "Zeta Labs confirmed their sponsorship of the hackathon prize."
+  }
+ },
+ "turn": {
+  "chat_id": "fixture-capture",
+  "message_id": "fixture-7",
+  "participants": [
+   "Ana",
+   "Bruno",
+   "Carla",
+   "Dana"
+  ],
+  "speaker": "Bruno",
+  "text": "Zeta Labs confirmed their sponsorship of the hackathon prize."
+ }
+}

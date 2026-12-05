@@ -1,0 +1,78 @@
+{
+ "plan": {
+  "answer": null,
+  "answer_shape": null,
+  "bonfire_id": "bonfire-fixture",
+  "diagnostics": [
+   "no construction read the turn"
+  ],
+  "failure": null,
+  "frames": [
+   {
+    "analysis": 0,
+    "complete": false,
+    "composed_with": null,
+    "construction": "frame.pledge.promise",
+    "kind": "tool",
+    "name": "pledge",
+    "roles": {
+     "due": null,
+     "what": null
+    }
+   }
+  ],
+  "hand": [],
+  "left": [
+   "Badges will be ready by December 20, I",
+   "."
+  ],
+  "licence": null,
+  "memory_results": {},
+  "plan_id": "plan-held_badges_ready",
+  "program": [],
+  "reading": {
+   "applied": [
+    "frame.pledge.promise"
+   ],
+   "complete": false,
+   "ms": 4.584,
+   "normalised": "? badges will be ready by december 20 , i ?promise? . ?",
+   "retried": false,
+   "root": null
+  },
+  "status": "unread",
+  "tool_steps": [],
+  "trace": {
+   "comprehension_ms": 4.584,
+   "execution_ms": null,
+   "queries": [],
+   "steps": []
+  },
+  "turn": {
+   "addressee": null,
+   "at": "2026-12-04T20:10:57.750171+00:00",
+   "chat_id": "fixture-capture",
+   "message_id": "fixture-8",
+   "participants": [
+    "Ana",
+    "Bruno",
+    "Carla",
+    "Dana"
+   ],
+   "speaker": "Carla",
+   "text": "Badges will be ready by December 20, I promise."
+  }
+ },
+ "turn": {
+  "chat_id": "fixture-capture",
+  "message_id": "fixture-8",
+  "participants": [
+   "Ana",
+   "Bruno",
+   "Carla",
+   "Dana"
+  ],
+  "speaker": "Carla",
+  "text": "Badges will be ready by December 20, I promise."
+ }
+}

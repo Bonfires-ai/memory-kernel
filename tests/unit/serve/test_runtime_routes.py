@@ -22,6 +22,7 @@ from memory_kernel.runtime.executor import Turn
 from memory_kernel.runtime.teach import Draft, NotTeacher, TeachError, TeachRequest
 from memory_kernel.serve import http
 from memory_kernel.serve.runtime import BUSY_TEACHING, Runtimes, RuntimeSettings
+from unit.changes.memory_store import MemoryChangeStore
 from unit.runtime.memory_writer import MemoryWriter, memory_store
 from unit.serve.fakes import FakeRegistry
 
@@ -455,6 +456,7 @@ def test_the_runtime_settings_are_read_from_their_env_names(monkeypatch):
         "runtime_ports": "MK_SERVE_RUNTIME_PORTS",
         "resume_wait_s": "MK_SERVE_RESUME_WAIT_S",
         "teach_wait_ms": "MK_SERVE_TEACH_WAIT_MS",
+        "changes": "MK_SERVE_CHANGES",  # the changes routes (tests/unit/serve/test_changes_routes.py)
     }
     assert RuntimeSettings.from_env() == RuntimeSettings()
     assert RuntimeSettings().max_runtime_engines == 2
@@ -856,7 +858,11 @@ def test_put_catalogue_writes_bonfire_meta_and_get_reads_it(tmp_path, factory):
     writer = MemoryWriter()
     registry = _fires(tmp_path, FIRE)
     app = http.create_app(
-        registry, runtime_factory=factory.runtime, engine_factory=factory.engine, writer_factory=lambda _id: writer
+        registry,
+        runtime_factory=factory.runtime,
+        engine_factory=factory.engine,
+        writer_factory=lambda _id: writer,
+        change_store_factory=lambda _id: MemoryChangeStore(),  # the PUT also writes the catalogue's actions
     )
     url = f"/v1/bonfires/{FIRE}/catalogue"
     with TestClient(app) as client:
