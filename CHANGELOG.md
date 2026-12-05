@@ -34,6 +34,8 @@
   `Episodic` node is best effort (a message is usually not in the graph yet); a change's `message_ids` are the authority.
   A rebuild of a bonfire (`mk bonfire empty GROUP --rebuild`) deletes its actions, records and changes with the rest of
   the group. The store's Cypher statements have not been executed in this tree's test runs unless `MK_TEST_NEO4J_URI` is set (its `needs_neo4j` tests skip without it); the in-memory twin mirrors the semantics and runs no Cypher. They were run that way once before this release, against Neo4j 5.26 (the 18 store tests passed).
+  A new name is told from a person addressed by the turn parser's reading: on the small model that parser falls back to
+  when `en_core_web_trf` is not installed, "Bruno, Nova Bank will sponsor ..." offers Bruno as a new name too.
   Logs carry ids, counts, reason codes and type names, never message text or names. A catalogue reload during an
   `examine` request leaves the rest of that request `unexamined`, to be sent again (a `reply` read across one is `null`).
 - **The held-out numbers: NOT MEASURED YET.** `tests/fixtures/changes/held-out.json` holds 16 rewordings and 9 sentences

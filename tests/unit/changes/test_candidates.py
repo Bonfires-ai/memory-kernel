@@ -146,7 +146,10 @@ def test_a_name_the_sentence_uses_as_a_participant_is_offered(text, expected):
     assert new_names(text, []) == expected
 
 
+@pytest.mark.trf
 @pytest.mark.usefixtures("parser_loaded")
 def test_a_person_addressed_is_not_offered_as_a_new_name():
+    """Pins the trf parser's reading of an address before a name: the small model the turn parser falls back to reads
+    "Bruno, Nova Bank ..." with Bruno as a participant, and offers both names."""
     assert new_names("Bruno, Nova Bank will sponsor the closing party.", []) == ["Nova Bank"]
     assert new_names("Great, thank you Bruno.", []) == []
