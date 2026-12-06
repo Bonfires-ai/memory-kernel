@@ -15,7 +15,9 @@ from memory_kernel.changes.service import Changes
 from unit.changes.memory_store import MemoryChangeStore
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
-CATALOGUE = json.loads((FIXTURES / "actions-catalogue.json").read_text())["tools"]
+_DOC = json.loads((FIXTURES / "actions-catalogue.json").read_text())
+CATALOGUE = _DOC["tools"]
+JUDGE = _DOC["judge"]  # the judge's questions the fixture catalogue declares
 NOW = "2026-12-04T12:00:00Z"
 AT = "2026-12-04T10:00:00Z"
 ROSTER = [
@@ -41,7 +43,7 @@ def msg(
 class Rig:
     """A ``Changes`` over a memory store with a fake reader and a scripted sender; counts what was sent."""
 
-    def __init__(self, plans=(), *, records=ROSTER, tools=CATALOGUE, script=None, fail_on=()):
+    def __init__(self, plans=(), *, records=ROSTER, tools=CATALOGUE, script=None, fail_on=(), judge=JUDGE):
         self.plans = {p["turn"]["text"]: p["plan"] for p in plans}
         self.sent: list[dict] = []
         self.script = script or {}
@@ -50,7 +52,7 @@ class Rig:
         self.before_send = None  # a test may set a callable(wire) that runs in the judge's thread, to make a call slow
         self.store = MemoryChangeStore()
         self.store.put_records(list(records))
-        self.specs = actions_of(tools)  # a test may empty it to retire every action
+        self.specs = actions_of(tools, judge)  # a test may empty it to retire every action
         self.svc = Changes(self.store, self._read, Judge(self._send), lambda: self.specs, lambda: NOW)
 
     async def _read(self, source: Source) -> dict:
@@ -67,12 +69,18 @@ class Rig:
         script = self.script_for(wire) if self.script_for else self.script
         answers = {}
         for name, question in wire["questions"].items():
+            # unscripted, the judge takes a slot's first candidate: a known one by the choice, a new name by its noul
+            if question["type"] == "noul":  # a new name: a yes probability, scripted as a number
+                answers[name] = {"type": "noul", "noul": script.get(name, 0.95 if name.endswith(":0") else 0.05)}
+                continue
             if name in script:
                 probs = script[name]
             elif name == "stated":
                 probs = {"stated": 0.97, "negated": 0.01, "asked": 0.01, "conditional": 0.005, "hypothetical": 0.005}
-            else:
+            elif "c0" in question["criteria"]:
                 probs = {"c0": 0.95, "none": 0.05}
+            else:
+                probs = {"none": 0.95}
             answers[name] = {"probabilities": {k: v for k, v in probs.items() if k in question["criteria"]}}
         return {"answers": answers}, 5.0
 

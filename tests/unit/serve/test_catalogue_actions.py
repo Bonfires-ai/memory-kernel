@@ -64,3 +64,28 @@ def test_a_catalogue_2_2_accepted_installs_and_reads_back_with_a_speaker_paramet
     status, body = asyncio.run(runtimes.catalogue("b1"))
     assert status == 200 and "note" in [t["name"] for t in body["tools"]]
     assert "note" not in store.actions()
+
+
+def test_a_catalogue_whose_actions_lack_their_questions_is_refused_and_nothing_is_written():
+    writer, store = MemoryWriter(), MemoryChangeStore()
+    runtimes = _runtimes(writer_factory=lambda _id: writer, change_store_factory=lambda _id: store)
+    old = json.dumps({k: v for k, v in json.loads(RAW).items() if k != "judge"}).encode()
+    status, body = asyncio.run(runtimes.set_catalogue("b1", {}, old))
+    assert status == 400 and "an action needs the judge's questions" in body["reason"]
+    assert writer.calls == [] and store.actions() == {}
+    status, body = asyncio.run(runtimes.set_catalogue("b1", {}, PLAIN))  # no action: nothing to ask, no judge needed
+    assert status == 200
+
+
+def test_the_catalogue_answer_carries_the_judges_questions():
+    writer, store = MemoryWriter(), MemoryChangeStore()
+    runtimes = _runtimes(writer_factory=lambda _id: writer, change_store_factory=lambda _id: store)
+    status, put = asyncio.run(runtimes.set_catalogue("b1", {}, RAW))
+    assert status == 200 and put["judge"] == json.loads(RAW)["judge"] and put["tools"] == TOOLS
+    writer.stored_catalogue = RAW.decode()
+    status, got = asyncio.run(runtimes.catalogue("b1"))
+    assert status == 200 and got == put
+    old = {k: v for k, v in json.loads(RAW).items() if k != "judge"}
+    writer.stored_catalogue = json.dumps(old)  # one installed before the questions moved is still read
+    status, got = asyncio.run(runtimes.catalogue("b1"))
+    assert status == 200 and "judge" not in got and got["tools"] == TOOLS

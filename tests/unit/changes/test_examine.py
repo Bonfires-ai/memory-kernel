@@ -10,10 +10,10 @@ import pytest
 
 from memory_kernel.changes.declare import actions_of
 from memory_kernel.changes.judge import Judge
-from memory_kernel.changes.model import Need, Record, overheard_id
+from memory_kernel.changes.model import Need, Person, Record, overheard_id
 from memory_kernel.changes.service import Changes
 from unit.changes.memory_store import MemoryChangeStore
-from unit.changes.rig import AT, CATALOGUE, DANA, NOW, ROSTER, SPONSOR_TEXT, Rig, msg, plan_of, propose, run
+from unit.changes.rig import AT, CATALOGUE, DANA, JUDGE, NOW, ROSTER, SPONSOR_TEXT, Rig, msg, plan_of, propose, run
 
 OTHER_SPONSOR = "Acme Robotics will sponsor the closing party."
 ACME = {"sponsor": {"record": "r-acme"}, "target": {"record": "r-closing"}}
@@ -85,7 +85,7 @@ def test_an_unknown_sponsor_waits_on_a_new_name():
 
 def test_a_promise_keeps_its_text_and_gets_a_date():
     # the parser offers "December" as a new name for the recipient; the judge says it is none of the options
-    rig = Rig([plan_of("card_pledge")], script={"slot:to": {"none": 0.97, "c0": 0.03}})
+    rig = Rig([plan_of("card_pledge")], script={"new:to:0": 0.03})
     [change], _ = run(rig.svc.examine([msg("Carla", "I will deliver the badges by December 20.")]))
     by_slot = {b.slot: b for b in change.bindings}
     assert (by_slot["due"].value, by_slot["due"].date) == ("December 20", "2026-12-20")
@@ -307,7 +307,7 @@ def _rig_on(store: MemoryChangeStore, plans) -> Rig:
     rig = Rig(plans)
     store.put_records(list(ROSTER))
     rig.store = store
-    specs = actions_of(CATALOGUE)
+    specs = actions_of(CATALOGUE, JUDGE)
     rig.svc = Changes(store, rig._read, Judge(rig._send), lambda: specs, lambda: NOW)
     return rig
 
@@ -425,3 +425,42 @@ def test_an_ignored_reading_replaces_the_stale_overheard_change_even_beside_a_re
     assert (now.id, now.status, now.reason, now.edited_after) == (heard.id, "ignored", "negated", False)
     assert now.sources[0].text == NEG_TEXT and rig.store.get(heard.id) == now
     assert rig.store.get(zeta.id) == replace(zeta, edited_after=True)
+
+
+# -- a catalogue that declares no questions ------------------------------------------------------------------------------
+
+
+def test_a_message_naming_an_action_without_questions_is_unexamined_and_nothing_is_asked_or_written():
+    rig = Rig([plan_of("card_sponsor")], judge=None)
+    assert run(rig.svc.examine([msg("Ana", SPONSOR_TEXT)])) == ([], ["m1"])
+    assert rig.sent == [] and rig.changes() == []
+
+
+def test_an_action_without_questions_still_marks_what_an_edit_made_stale_and_reads_and_resolves_as_before():
+    rig = Rig([plan_of("card_sponsor")])
+    [heard], _ = run(rig.svc.examine([msg("Ana", SPONSOR_TEXT)]))
+    edited = copy.deepcopy(plan_of("card_sponsor"))
+    edited["turn"]["text"] = "Zeta Labs will sponsor the closing party!"
+    rig.plans[edited["turn"]["text"]] = edited["plan"]
+    rig.specs = Rig(judge=None).specs  # a catalogue from before the questions moved
+    assert run(rig.svc.examine([msg("Ana", edited["turn"]["text"])])) == ([], ["m1"])
+    marked = replace(heard, edited_after=True)
+    assert rig.store.get(heard.id) == marked and len(rig.sent) == 1  # the mark is written; no second question
+    assert run(rig.svc.listing(None, None, None)) == [marked]
+    done = run(rig.svc.resolve(heard.id, "dismiss", Person("u-bruno", "Bruno"), {}))
+    assert done.status == "dismissed"
+
+
+def test_a_new_name_overheard_is_asked_as_the_actions_sentence_with_the_known_part_in_it():
+    text = "Nova Bank will sponsor the closing party."
+    plan = copy.deepcopy(plan_of("card_sponsor"))
+    plan["turn"]["text"] = text
+    plan["plan"]["tool_steps"][0]["args"] = {"sponsor": "Nova Bank", "target": "the closing party"}
+    rig = Rig([plan])
+    [change], _ = run(rig.svc.examine([msg("Ana", text)]))
+    [wire] = rig.sent
+    assert wire["questions"]["new:sponsor:0"]["instructions"] == (
+        "The messages say this: Nova Bank sponsors the closing party"
+    )
+    assert "slot:sponsor" not in wire["questions"] and "sponsor" not in wire["state"]["slots"]
+    assert (change.status, change.needs) == ("waiting", (Need("new_name", "sponsor"),))

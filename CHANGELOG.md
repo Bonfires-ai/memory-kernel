@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.4.0 (2026-12-06)
+
+- **The judge's questions come from the catalogue; the kernel holds none of their words.** 2.3 kept the judge's
+  instructions and criteria as sentences in the kernel's code, which tied every bonfire to one wording. A catalogue now
+  declares them in a top-level `judge` object (`stated`, `slot`, `new_name`), and an action may replace any of the three
+  in its own `x-judge`. The kernel keeps the mechanics: one choice for what the speaker does with the change's sentence
+  (the option `stated` is the yes; every other key is a reason the catalogue names), one choice per slot among its
+  **known** candidates, and one `noul` per new name over the action's own sentence with that name in it. The demo
+  catalogue (`tests/fixtures/actions-catalogue.json`) carries 2.3's words, so a message whose candidates are all known
+  gets the same question document as under 2.3.1, byte for byte.
+- **A sponsor that is on no record yet can be asked for from chat.** Under 2.3 a new name was one option of the slot's
+  choice, worded by the kernel, and the model gave a lone new name 0.58 to 0.78 against "none", under the 0.75 the
+  kernel accepts: the proposal waited for a choice nobody in the chat could make. A new name is now asked about on its
+  own (is the action's sentence with this name what the messages say?), and is taken only when the slot's choice among
+  known records says "none of them" or there is no known record to choose among. A new name still waits for a person.
+- **Breaking, for a bonfire that uses actions: put its catalogue again, with a `judge` object.** `PUT /catalogue` and
+  `mk catalogue install` refuse a catalogue in which an action lacks a question it needs (400, naming the tool and the
+  parts). A catalogue stored before 2.4.0 still loads and plans; until it is put again its actions are not judged:
+  `POST /changes` answers `refused` with the new reason `no_questions`, and `examine` returns a message that names such
+  an action in `unexamined` (no paid call). Reading, resolving and revoking are unchanged. The changes routes are off by
+  default.
+- A change's `sentence` reads a wording's slot as the wording parser does: `{Sponsor}`, `{ sponsor }` and
+  `{sponsor:np}` are the slot `sponsor`. Under 2.3 such a wording showed "…" where the value belongs.
+- A receipt's `probabilities` gains `new:<slot>:<i>` (`{"yes": p}`); a slot's `c<i>` keys are places in the change's
+  `candidates` and may skip the new names. `GET` and `PUT /catalogue` answer with the `judge` object beside `tools`
+  when the catalogue declares one. `changes.service.JUDGE_REASONS` is gone: the reasons are the catalogue's.
+
 ## 2.3.1 (2026-12-05)
 
 - **A chat handle is never a new name, nor a word of one.** The parser tags a word written with `@` a proper noun and

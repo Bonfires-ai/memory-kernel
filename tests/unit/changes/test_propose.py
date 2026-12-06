@@ -609,3 +609,68 @@ def test_a_proposal_refused_before_the_judge_still_marks_the_changes_over_its_ed
     assert other is not None
     assert propose(unknown, action="nothing", sources=dana(AGREED)) == ("refused", None, "unknown_action")
     assert stored(unknown, other.id) == replace(other, edited_after=True)
+
+
+# -- a new name, asked as the action's own sentence ---------------------------------------------------------------------
+
+POLAR = {"sponsor": {"new": "Polar Systems"}, "target": {"record": "r-afterparty"}}
+POLAR_TEXT = "@desk Polar Systems will sponsor the afterparty."
+WITH_AFTERPARTY = [*ROSTER, Record("r-afterparty", "part", "the afterparty", (), ())]
+
+
+def test_a_new_sponsor_asked_from_chat_waits_for_its_name_and_a_yes_then_records():
+    """The staging case of 2026-12-06: the one new name is asked about on its own, as the action's sentence."""
+    rig = Rig(records=WITH_AFTERPARTY, script={"new:sponsor:0": 0.96})
+    outcome, change, _ = propose(rig, POLAR, [msg("Dana", POLAR_TEXT)])
+    assert outcome == "waiting" and change is not None
+    assert change.needs == (Need("new_name", "sponsor"), Need("yes", None))
+    [wire] = rig.sent
+    # the name is new for every record slot it could fill: the part's choice is asked first, and wins
+    assert set(wire["questions"]) == {"stated", "slot:target", "new:sponsor:0", "new:target:1"}
+    assert list(wire["questions"]["slot:target"]["criteria"]) == ["c0", "none"]
+    assert wire["questions"]["new:sponsor:0"] == {
+        "type": "noul",
+        "instructions": "The messages say this: Polar Systems sponsors the afterparty",
+    }
+    assert change.receipt["probabilities"]["new:sponsor:0"] == {"yes": 0.96}
+    done = run(rig.svc.resolve(change.id, "record", BRUNO, {"sponsor": {"new": "Polar Systems"}}))
+    assert done.status == "recorded" and done.sentence == "Polar Systems sponsors the afterparty"
+    assert any(r.name == "Polar Systems" and r.kind == "sponsor" for r in rig.store.records())
+    assert len(rig.sent) == 1  # the yes costs no second question
+
+
+@pytest.mark.parametrize("p", [0.6, 0.1])
+def test_a_new_name_the_judge_does_not_take_waits_for_a_choice(p):
+    rig = Rig(records=WITH_AFTERPARTY, script={"new:sponsor:0": p})
+    outcome, change, _ = propose(rig, POLAR, [msg("Dana", POLAR_TEXT)])
+    assert outcome == "waiting" and change is not None
+    assert change.needs == (Need("choose", "sponsor"), Need("yes", None))
+
+
+def test_a_known_record_the_messages_name_wins_over_the_new_name_asked_for():
+    rig = Rig(records=WITH_AFTERPARTY, script={"slot:sponsor": {"c1": 0.95, "none": 0.05}, "new:sponsor:0": 0.9})
+    text = "Polar Systems is out, Zeta Labs will sponsor the afterparty."
+    outcome, change, _ = propose(rig, POLAR, [msg("Dana", text)])
+    assert outcome == "waiting" and change is not None
+    assert change.needs == (Need("choose", "sponsor"), Need("yes", None))
+    assert [c.name for c in change.bindings[0].candidates] == ["Polar Systems", "Zeta Labs"]
+
+
+# -- a catalogue that declares no questions ------------------------------------------------------------------------------
+
+
+def test_an_action_without_questions_is_refused_with_no_judge_call_and_nothing_written():
+    rig = Rig(judge=None)
+    assert propose(rig) == ("refused", None, "no_questions")
+    assert propose(rig, action="nothing") == ("refused", None, "unknown_action")  # an unknown action is told first
+    assert rig.sent == [] and rig.changes() == []
+
+
+def test_a_refusal_for_no_questions_still_marks_the_changes_over_an_edited_message():
+    rig = Rig()
+    _, recorded, _ = propose(rig)
+    assert recorded is not None and recorded.status == "recorded"
+    rig.specs = Rig(judge=None).specs  # the same actions as a catalogue from before the questions moved has them
+    edited = [msg("Dana", "Zeta Labs will not sponsor the closing party.", speaker_id="u-dana")]
+    assert propose(rig, sources=edited) == ("refused", None, "no_questions")
+    assert rig.store.get(recorded.id) == replace(recorded, edited_after=True) and len(rig.sent) == 1

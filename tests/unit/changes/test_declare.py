@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from memory_kernel.changes.declare import Effect, Fill, actions_of
+from memory_kernel.changes.declare import Effect, Fill, actions_of, check_tool
 from memory_kernel.runtime.catalogue import CatalogueError, parse_catalogue
 
 FIXTURES = Path(__file__).parents[2] / "fixtures"
@@ -190,3 +190,129 @@ def test_the_names_in_a_mixed_required_list_are_still_checked_against_optional()
     next(t for t in data["tools"] if t["name"] == "pledge")["input_schema"]["required"] = ["to", 3, None, "due"]
     with pytest.raises(CatalogueError, match="tool 'pledge'.*'due'.*required"):
         parse_catalogue(json.dumps(data).encode(), "demo")
+
+
+# -- the judge's questions ---------------------------------------------------------------------------------------------
+
+
+def _doc() -> dict:
+    return json.loads(FIXTURE.read_bytes())
+
+
+def _parse(doc: dict, *, questions: bool = True):
+    return parse_catalogue(json.dumps(doc).encode(), "demo", questions=questions)
+
+
+def test_the_fixture_catalogue_declares_every_question_its_actions_need():
+    doc = _doc()
+    assert _parse(doc).tools
+    specs = actions_of(doc["tools"], doc["judge"])
+    for spec in specs.values():
+        q = spec.questions
+        assert q is not None and q.stated_options["stated"] and len(q.stated_options) == 6
+        assert q.slot_candidate == "The messages mean {candidate} for the {slot}."
+        assert q.new_name == "The messages say this: {statement}"
+        assert q.asks_for == {"record": "a known {kind}", "choices": "one of the listed values"}
+
+
+def test_a_catalogue_with_actions_and_no_questions_is_refused_on_install_and_loads_when_stored():
+    doc = _doc()
+    del doc["judge"]
+    with pytest.raises(
+        CatalogueError, match="tool 'sponsor': an action needs the judge's questions.*stated, slot, new_name"
+    ):
+        _parse(doc)
+    assert _parse(doc, questions=False).tools  # one installed before the questions moved still loads
+    assert all(spec.questions is None for spec in actions_of(doc["tools"]).values())
+
+
+@pytest.mark.parametrize("part", ["stated", "slot", "new_name"])
+def test_each_part_an_action_needs_and_nobody_declares_is_named(part):
+    doc = _doc()
+    del doc["judge"][part]
+    with pytest.raises(CatalogueError, match=f"declares {part}$"):
+        _parse(doc)
+    assert all(spec.questions is None for spec in actions_of(doc["tools"], doc["judge"]).values())
+
+
+def test_an_action_needs_only_the_questions_its_slots_call_for():
+    schema = {"type": "object", "properties": {"who": {"type": "string"}, "what": {"type": "string"}}}
+    stated = _doc()["judge"]["stated"]
+    row = {"name": "note", "input_schema": schema, "x-effect": "set who note what"}
+    with pytest.raises(CatalogueError, match="declares slot, new_name$"):  # a record slot: all three
+        check_tool(
+            {**row, "x-args": {"who": {"fill": {"record": "person"}}}}, ["who", "what"], {"stated": stated}, True
+        )
+    tier = {"name": "tier", "input_schema": schema, "x-effect": "set speaker tier who"}
+    tier["x-args"] = {"who": {"fill": {"choices": ["Gold", "Silver"]}}}
+    with pytest.raises(CatalogueError, match="declares slot$"):  # a choices slot and no record slot: no new name
+        check_tool(tier, ["who", "what"], {"stated": stated}, True)
+    slot = _doc()["judge"]["slot"]
+    check_tool(tier, ["who", "what"], {"stated": stated, "slot": slot}, True)
+    [spec] = actions_of([tier], {"stated": stated, "slot": slot}).values()
+    assert spec.questions is not None and spec.questions.new_name is None
+    plain = {"name": "say", "input_schema": schema, "x-effect": "set speaker said what"}  # text only: stated alone
+    check_tool(plain, ["who", "what"], {"stated": stated}, True)
+
+
+def test_an_actions_own_x_judge_replaces_a_part_whole_and_can_stand_in_for_a_missing_judge():
+    doc = _doc()
+    own = {"instructions": "Own words {slot}", "candidate": "It is {candidate}.", "none": "Nobody."}
+    doc["tools"][0]["x-judge"] = {"slot": own}
+    specs = actions_of(doc["tools"], doc["judge"])
+    sponsor, other = specs["sponsor"].questions, specs["tier"].questions
+    assert (sponsor.slot_instructions, sponsor.slot_candidate, sponsor.slot_none) == tuple(own.values())
+    assert sponsor.asks_for is None  # taken whole: the catalogue's asks_for does not leak in
+    assert sponsor.stated_options == other.stated_options and other.slot_none != "Nobody."
+    alone = {"schema_version": doc["schema_version"], "tools": [dict(doc["tools"][0])]}
+    alone["tools"][0]["x-judge"] = doc["judge"]
+    assert _parse(alone).tools and actions_of(alone["tools"])["sponsor"].questions == other
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "message"),
+    [
+        ((), [], "judge must be an object"),
+        ((), {"extra": {}}, "judge: 'extra' is not one of"),
+        (("stated",), {"instructions": "x", "options": {"stated": "yes"}}, "holds 'stated' and at least one other"),
+        (("stated",), {"instructions": "x", "options": {"yes": "a", "no": "b"}}, "holds 'stated'"),
+        (("stated",), {"instructions": "", "options": {"stated": "a", "no": "b"}}, "stated.instructions must be"),
+        (("stated", "options", "no"), "", "stated.options.no must be a non-empty string"),
+        (("stated", "options", "not a name"), "x", "'not a name' is not a name"),
+        (("stated", "options", "negated\n"), "x", "is not a name"),
+        (("stated", "options", "no_questions\n"), "x", "is not a name"),
+        (("stated", "options", "still_needs"), "x", "'still_needs' is one of the kernel's own refusal codes"),
+        (("stated", "options", "no_questions"), "x", "'no_questions' is one of the kernel's own refusal codes"),
+        (("stated", "more"), "x", "judge.stated: 'more' is not one of"),
+        (("slot", "candidate"), "The messages mean it.", r"slot.candidate must hold \{candidate\}"),
+        (("slot", "none"), "None of {candidate}.", r"slot.none: \{candidate\} is not a placeholder allowed there"),
+        (("slot", "instructions"), 7, "slot.instructions must be a non-empty string"),
+        (("slot", "asks_for"), {"date": "a day"}, "slot.asks_for: 'date' is not one of"),
+        (("slot", "asks_for", "choices"), "one of the {kind}", r"asks_for.choices: \{kind\} is not a placeholder"),
+        (("new_name", "instructions"), "It is new.", r"new_name.instructions must hold \{statement\} or \{candidate\}"),
+        (("new_name", "instructions"), "{statement} {speaker}", r"\{speaker\} is not a placeholder allowed there"),
+        (("new_name",), "The messages say this: {statement}", "judge.new_name must be an object"),
+    ],
+)
+def test_a_malformed_judge_is_refused_on_install_and_on_load(path, value, message):
+    doc = _doc()
+    at = doc["judge"]
+    if not path:
+        doc["judge"] = value
+    else:
+        for key in path[:-1]:
+            at = at[key]
+        at[path[-1]] = value
+    for questions in (True, False):
+        with pytest.raises(CatalogueError, match=message):
+            _parse(doc, questions=questions)
+
+
+def test_a_malformed_x_judge_names_its_tool_even_on_a_tool_that_is_no_action():
+    doc = _doc()
+    doc["tools"][0]["x-judge"] = {"new_name": {"instructions": "no placeholder"}}
+    with pytest.raises(CatalogueError, match="tool 'sponsor': x-judge.new_name.instructions must hold"):
+        _parse(doc, questions=False)
+    plain = {"name": "lookup", "input_schema": {"type": "object", "properties": {}}, "x-judge": "ask nicely"}
+    with pytest.raises(CatalogueError, match="tool 'lookup': x-judge must be an object"):
+        check_tool(plain, [])

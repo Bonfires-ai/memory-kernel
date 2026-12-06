@@ -723,7 +723,7 @@ def cmd_catalogue(args: argparse.Namespace) -> int:
     except OSError as exc:
         return _refuse(f"{source}: cannot be read ({exc})")
     try:
-        cat = parse_catalogue(raw, str(source))
+        cat = parse_catalogue(raw, str(source), questions=True)
         text = raw.decode("utf-8")
     except CatalogueError as exc:
         return _refuse(str(exc))

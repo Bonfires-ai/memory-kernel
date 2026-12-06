@@ -549,6 +549,12 @@ RuntimeFactory = Callable[[str, Mapping[str, Any], Any], Any]
 EngineFactory = Callable[[int], Any]
 
 
+def _catalogue_body(doc: Mapping[str, Any]) -> dict[str, Any]:
+    """What a catalogue GET and PUT answer with beside the sha256: the tools, and the judge's questions when the
+    catalogue declares them."""
+    return {"tools": doc["tools"], **({"judge": doc["judge"]} if "judge" in doc else {})}
+
+
 class Runtimes:
     """The runtimes of ``pool``'s bonfires (see the module docstring). ``runtime_factory(bonfire_id, meta, engine)``
     makes a bonfire's runtime (default: a ``Runtime`` over its graph); ``engine_factory(port)`` an unstarted engine
@@ -652,7 +658,8 @@ class Runtimes:
         from memory_kernel.changes.service import Changes
 
         raw = meta.get("catalogue_json")
-        specs = actions_of(json.loads(raw)["tools"]) if raw else {}
+        doc = json.loads(raw) if raw else {}
+        specs = actions_of(doc["tools"], doc.get("judge")) if raw else {}
         send = self._judge_sender(bonfire_id, meta)
 
         stop, faults = False, 0  # per request: what an earlier message of it found
@@ -699,7 +706,8 @@ class Runtimes:
         from memory_kernel.changes.declare import actions_of
 
         self.writer(bonfire_id).set_catalogue(raw.decode("utf-8"))
-        self.change_store(bonfire_id).sync_actions(actions_of(json.loads(raw)["tools"]))
+        doc = json.loads(raw)
+        self.change_store(bonfire_id).sync_actions(actions_of(doc["tools"], doc.get("judge")))
 
     def _default_runtime(self, bonfire_id: str, meta: Mapping[str, Any], engine: Any) -> Any:
         from memory_kernel.runtime.api import Runtime, default_registry
@@ -1027,10 +1035,10 @@ class Runtimes:
         try:
             raw = stored.encode("utf-8")
             cat = parse_catalogue(raw, "catalogue")  # the same bytes give the sha256 and the tools
-            rows = json.loads(raw)["tools"]
+            body = _catalogue_body(json.loads(raw))
         except (CatalogueError, ValueError, KeyError) as exc:
             return 503, refusal(f"the installed catalogue does not load: {exc}")
-        return 200, {"sha256": cat.sha256, "tools": rows}
+        return 200, {"sha256": cat.sha256, **body}
 
     async def set_catalogue(self, bonfire_id: str, meta: Mapping[str, Any], raw: bytes) -> tuple[int, dict[str, Any]]:
         """Validate ``raw`` and set it as the bonfire's ``catalogue_json``, then reload its runtime. 400 with the
@@ -1040,7 +1048,7 @@ class Runtimes:
         from memory_kernel.runtime.catalogue import CatalogueError, parse_catalogue
 
         try:
-            cat = parse_catalogue(raw, "catalogue")
+            cat = parse_catalogue(raw, "catalogue", questions=True)  # an action must come with its questions
         except CatalogueError as exc:
             return 400, refusal(str(exc))
         self._teach_begin(bonfire_id)
@@ -1075,7 +1083,7 @@ class Runtimes:
             if not self._reloading[bonfire_id]:
                 del self._reloading[bonfire_id]
             self._teach_end(bonfire_id)
-        return 200, {"sha256": cat.sha256, "tools": json.loads(raw)["tools"]}  # exactly what a GET returns now
+        return 200, {"sha256": cat.sha256, **_catalogue_body(json.loads(raw))}  # exactly what a GET returns now
 
     async def constructions(self, bonfire_id: str, meta: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
         """200 with the bonfire's stored construction rows (live and staged; the base set is not stored)."""

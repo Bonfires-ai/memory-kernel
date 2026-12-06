@@ -566,7 +566,7 @@ Each form makes one live hand card, `card.<tool>.<n>`. Cards are attached in mem
 persisted.
 
 - `GET /v1/bonfires/{id}/catalogue` returns `{sha256, tools}`, `tools` being the stored catalogue's tool rows, read
-  now. `PUT` stores a validated file (400 with the reason on a bad one) and answers with exactly what a `GET` returns
+  now, and `judge` beside them when the catalogue declares one ([The judge's questions](#the-judges-questions)). `PUT` stores a validated file (400 with the reason on a bad one) and answers with exactly what a `GET` returns
   after the install; it does not move `committed_run`. `mk catalogue install BONFIRE_ID FILE` does the same from the CLI.
 - One gate decides "would this load?": a file is installed only if the runtime's registry takes its tools and every card
   compiles. A tool named like a keyword (`recall`, `answer`) or a reserved value op (`gather`, `plural`), a name outside
@@ -581,8 +581,9 @@ persisted.
 - A plan made while the bonfire teaches waits up to `MK_SERVE_TEACH_WAIT_MS` (default 15000), then answers `unread`
   ("runtime busy: teaching", or "runtime busy: reloading the tool catalogue" while a `PUT` reloads it).
 - A tool that declares `x-effect` is an **action**: see [Changes, records and actions](#changes-records-and-actions).
-  Its `fill`, `optional` and `x-effect` are checked by the same gate as the rest of the file, so a bad one refuses the
-  whole catalogue (400) and names the tool.
+  Its `fill`, `optional`, `x-effect` and `x-judge` are checked by the same gate as the rest of the file, so a bad one
+  refuses the whole catalogue (400) and names the tool. A catalogue with an action must also declare the questions the
+  judge asks about it ([The judge's questions](#the-judges-questions)); one that does not is refused when it is put.
 
 ## Changes, records and actions
 
@@ -610,7 +611,7 @@ A change has one of five **statuses**:
 | `waiting` | read, not decided. `needs` says what is still missing (below). |
 | `recorded` | a person said yes (or an organiser's clean request was taken, see [Proposing](#proposing-a-change)). Only recorded changes reach the picture. |
 | `dismissed` | a person said no to a waiting change. |
-| `ignored` | the judge read the message as something other than a statement (`reason`: `negated`, `conditional`, `asked`, `hypothetical` or `not_about_this`). Kept so the same message is not judged twice. |
+| `ignored` | the judge read the message as something other than a statement. `reason` is the option it chose: a key the catalogue's `stated` question declares (the demo catalogue's are `negated`, `conditional`, `asked`, `hypothetical` and `not_about_this`). Kept so the same message is not judged twice. |
 | `revoked` | a recorded change taken back; it leaves the picture. |
 
 A change has one or two **origins**. `overheard`: the kernel read a message nobody had asked about, found an action in
@@ -648,6 +649,76 @@ feature reads:
   waits for a person's yes.
 - `description` (the tool's, not an `x-` key) is sent to the judge as the action's description (the tool's name when it
   has none).
+
+### The judge's questions
+
+**The kernel holds no sentence of a question.** Every instruction and criterion the judge is sent comes from the
+catalogue; the kernel fixes only what is asked and how the answers combine. A catalogue declares the questions in a
+top-level `judge` object:
+
+```json
+"judge": {
+  "stated": {
+    "instructions": "Decide from the messages alone what the speaker does with the candidate statement.",
+    "options": {
+      "stated": "The speaker states the candidate statement as a fact or a firm commitment.",
+      "negated": "The speaker says the candidate statement is not so, or is not happening.",
+      "asked": "The speaker asks whether the candidate statement is so."
+    }
+  },
+  "slot": {
+    "instructions": "Choose what the messages themselves name for this slot.",
+    "candidate": "The messages mean {candidate} for the {slot}.",
+    "none": "None of the listed options is what the messages mean for the {slot}.",
+    "asks_for": {"record": "a known {kind}", "choices": "one of the listed values"}
+  },
+  "new_name": {"instructions": "The messages say this: {statement}"}
+}
+```
+
+- `stated` (every action needs it): one jev `choice` over `options`, about the change's sentence
+  (`state.candidate_statement`). **The option `stated` is the yes.** Every other key is a reason the catalogue names: it
+  is the `reason` of an `ignored` change and of a refused proposal, as written. `options` holds `stated` and at least one
+  other; a key is a name (`[A-Za-z_][A-Za-z0-9_]*`) and none of the kernel's own refusal codes (below).
+- `slot` (needed by an action with a record or choices slot): one jev `choice` per slot that has a **known** candidate
+  (a known record, a listed value), over those candidates and "none of them". `candidate` is the criterion of one
+  candidate (it must hold `{candidate}`), `none` the criterion of "none of them". `asks_for` is optional: per fill kind
+  (`record`, `choices`), a line shown beside the slot's options in the question's state.
+- `new_name` (needed by an action with a record slot): one jev `noul` (the probability that one statement is true)
+  **per new name** of a record slot, the first four the message offers. `instructions` is that statement; it must hold
+  `{statement}` or `{candidate}`.
+
+Placeholders, filled by the kernel: `{candidate}` (the candidate's name), `{slot}` (the slot's name), `{kind}` (the
+record kind of a record slot) and, in `new_name` only, `{statement}`: the action's first wording with the new name in
+its slot. Its other slots show what a proposal gives them; for an overheard message, the reader's words for a text or
+date slot, else the slot's only known candidate, else its only candidate, else "…". The name asked about is never put
+in another slot beside itself (a new name is offered to every record slot). An action with no wording has no sentence:
+its new names are not asked about and stay for a person to choose. `candidate` and `new_name` may hold
+`{candidate}` and `{slot}` (`new_name` also `{statement}` and `{kind}`), `none` and `slot.instructions` only `{slot}`,
+`asks_for.record` `{slot}` and `{kind}`, `asks_for.choices` `{slot}`. Any other `{word}` in a template refuses the
+catalogue, and so does a key the kernel does not read.
+
+An action may declare `x-judge`, an object of the same shape. Each of `stated`, `slot` and `new_name` it holds replaces
+the catalogue's **whole** (an action's own `slot` without `asks_for` has none); what it leaves out comes from `judge`.
+
+How the answers combine, per record or choices slot (an answer is *accepted* when it is at least 0.75 and leads the next
+by at least 0.20):
+
+1. the `slot` choice accepts a known candidate: that record or value;
+2. the choice accepts "none of them", or was not asked (no known candidate): the new name whose `noul` is accepted;
+   failing that, "none of them" when every new name was asked about and each got at most 0.25, else undecided;
+3. the choice accepts nothing: undecided.
+
+So a known record the messages name is never passed over for a new name, and a new name is taken only on a clear yes to
+the action's own sentence with that name in it. A new name still waits for a person (`new_name`).
+
+**A catalogue whose actions lack their questions.** `PUT /catalogue` and `mk catalogue install` refuse (400) a file in
+which an action needs a question that neither `judge` nor its `x-judge` declares, naming the tool and the parts. A
+malformed `judge` or `x-judge` refuses the catalogue wherever it is read. A catalogue **stored before 2.4.0** has no
+`judge`; it still loads, its tools plan as before, and its actions are not judged until the catalogue is put again with
+its questions: `POST /changes` answers `refused` with the reason `no_questions` (after the `edited_after` marks and
+`unknown_action`, before any slot check), and `examine` returns a message that names such an action in `unexamined`
+(its marks written, no reading, no paid call). Reading, resolving and revoking are unchanged.
 
 No action may declare a slot named `speaker`, in any case (`Speaker` too): the word is reserved for the change's own
 binding of who said the message (`x-effect` may stand on it). Such a catalogue is refused (400, "tool '<name>':
@@ -700,7 +771,11 @@ Picture {"records": [{"record", "fields": {name: {value, change_id, said_at}},
 ```
 
 A change's `receipt` is the judge's answer as kept, `{question_sha256, model, probabilities, cost_usd, ms}`, or null when
-no answer was kept (the call failed). `cost_usd` is the cost the provider reported when that is a finite number of at
+no answer was kept (the call failed). `probabilities` holds, per question asked, the usable numbers: `stated` and
+`slot:<slot>` by option key (`c<i>` is the `<i>`-th of the candidates the question was asked with, counted from 0,
+and `none`), and `new:<slot>:<i>` as `{"yes": p}` for the new name at that place. Those are the slot's `candidates` on
+the change, except on a recorded change rewritten after an edit, which keeps its first candidates beside the new
+receipt. `cost_usd` is the cost the provider reported when that is a finite number of at
 least zero, and null otherwise.
 
 | route | body | 200 answer |
@@ -738,9 +813,11 @@ Statuses and reasons, route by route:
 The closed list of reason codes, written `code` or `code:<slot>`:
 
 - a proposal's `reason` when `outcome` is `refused`: `unknown_action`, `no_sources`, `unknown_slot:<slot>`,
-  `missing_slot:<slot>`, `unknown_record:<slot>`, `not_a_choice:<slot>`, `not_in_messages:<slot>`, and the judge's
-  `negated`, `conditional`, `asked`, `hypothetical`, `not_about_this`;
-- an `ignored` change's `reason`: one of the judge's five;
+  `missing_slot:<slot>`, `unknown_record:<slot>`, `not_a_choice:<slot>`, `not_in_messages:<slot>`, `no_questions`
+  (the bonfire's catalogue declares no questions for the action), and the judge's: a key of the catalogue's `stated`
+  options other than `stated` (the demo catalogue's are `negated`, `conditional`, `asked`, `hypothetical`,
+  `not_about_this`). The kernel's own codes are closed; the judge's are the catalogue's and can never be one of them;
+- an `ignored` change's `reason`: one of the judge's;
 - a `409`'s `reason`: `not_waiting`, `not_recorded`, `still_needs:<slot>`;
 - a resolve `422`'s `reason`: `unknown_slot:<slot>`, `unknown_record:<slot>`, `not_a_choice:<slot>`,
   `not_in_messages:<slot>` (`<slot>` may be `speaker`).
@@ -754,7 +831,9 @@ cap (1,000,000 bytes).
 ### Paid calls
 
 **Two of these routes make a paid call: `POST /changes/examine` and `POST /changes`.** Both ask the decision model
-(jev, `typesafe/jev-1.13`, through OpenRouter) one question per judged message or proposal. The call uses the OpenRouter
+(jev, `typesafe/jev-1.13`, through OpenRouter) one question document per judged message or proposal (its `stated`
+question, a choice per slot with a known candidate and a `noul` per new name asked about, in one call). An action whose
+catalogue declares no questions is never judged. The call uses the OpenRouter
 key `mk serve` resolves from its own environment (`OPENROUTER_API_KEY`, the one its other paid calls use) and times out
 after 10 seconds. With no key the call fails like any other failure of it.
 
@@ -780,11 +859,13 @@ a person's decision.
    known records of the slot's kind named on whole words (the longest match wins, an alias counts), choices values on whole
    words, and each proper-noun phrase that the parser takes for a participant and that is on no record: a *new name*.
    A word written with an `@` (a chat handle, an e-mail address) is never one, nor part of one. A word that is not a name
-   can be offered as one; the judge chooses among the candidates and a person confirms a new name.
+   can be offered as one; the judge chooses among the known candidates, is asked about each new name on its own
+   ([The judge's questions](#the-judges-questions)), and a person confirms a new name.
    A message that has nothing for any slot of the action (no candidate, and none of the reader's own words, as when only
    a frame part applied: "please record that") is no reading of it: the judge is not asked and nothing is stored or returned.
-   The judge's choice is accepted only when its top answer is at least 0.75 and leads the next by at least 0.20; otherwise
-   the slot stays undecided (`choose`), or for the main question the change gets `second_look`.
+   The judge's choice is accepted only when its top answer is at least 0.75 and leads the next by at least 0.20, and a
+   new name by the same rule over the new names' answers; otherwise the slot stays undecided (`choose`), or for the main
+   question the change gets `second_look`.
 2. **The probe read.** The reading is a probe: the plan is not kept (no `resume`, no place in the plan table or the turn
    window) and records no standing on the constructions it applied.
 3. **`matched`** is the construction id of the first frame that named the action: `card.<action>.<n>` when one of the
@@ -928,6 +1009,19 @@ seeded, `dry_run`; 25 messages, none left `unexamined`):
   ... will sponsor ...") ended `waiting` with a `second_look` need, so a person looks before anything is recorded. None
   ended `waiting` without that need.
 - 6 changes offered a weekday ("Monday", "Friday") as a new-name candidate; none bound one as a new name.
+
+These numbers are 2.3.0's. Since 2.4.0 the judge's words come from the catalogue: the demo catalogue's `stated` and
+`slot` words are the ones 2.3 held, and a message whose candidates are all known records gets the same question document
+byte for byte (pinned by a test), so they carry over for such messages. A new name is now asked about on its own. The
+question documents 2.4.0 builds for nine invented messages were sent to the deployed model on 2026-12-06 (one run): a
+new sponsor the message states got 0.94 to 0.97 (four of four); a new name in a negated, asked or conditional message,
+or one the message gives another role, 0.02 to 0.26 (five of five); and a known record named beside an unknown word
+kept the known record. A second run of five more: with two new names in one message the stated sponsor got 0.97 and the
+other 0.03; a new part beside a known sponsor got 0.97; a name in a message that is no sponsorship 0.31 and 0.28; and a
+new sponsor whose part is on no record (so its sentence has a gap) only 0.64, which waits for a person's choice.
+**This batch has not been run again on 2.4.0.** In an earlier trial of the same statement by
+hand, a weekday offered as a new part ("Zeta Labs sponsors Monday") scored 0.76 and 0.84: the fault is the candidate,
+and a person still confirms every new name.
 
 So what the grammar finds, the judge decides well, and it finds about a third of the rewordings: a wording far from the
 catalogue's is not overheard. A request an agent proposes does not go through the finder. The

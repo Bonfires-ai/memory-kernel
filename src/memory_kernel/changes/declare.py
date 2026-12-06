@@ -1,5 +1,9 @@
 """Declaring an action: a catalogue tool with two optional additions, what may fill each slot (``x-args.<slot>.fill``,
-``.optional``) and one effect on records (``x-effect``).
+``.optional``) and one effect on records (``x-effect``), and the questions the judge asks about it.
+
+The kernel holds no sentence of a question. A catalogue declares them in a top-level ``judge`` object, and an action
+may replace any of its three parts (``stated``, ``slot``, ``new_name``) in its own ``x-judge``. ``Questions`` is what one
+action ends up with; an action whose catalogue does not declare what it needs has none, and is not judged.
 
 An action is a tool that declares an effect; a tool without ``x-effect`` is an ordinary tool and is left out of
 ``actions_of``. The catalogue parser calls ``check_tool`` per tool, so a bad declaration refuses the whole catalogue and
@@ -19,7 +23,36 @@ from typing import Literal
 from memory_kernel.runtime.catalogue import CatalogueError
 
 SPEAKER = "speaker"
+STATED = "stated"  # the one option of a ``stated`` question that means yes; every other key is a reason
+NO_QUESTIONS = "no_questions"
+#: the kernel's own refusal codes: a catalogue may not use one as the key of a ``stated`` option
+RESERVED_REASONS = frozenset(
+    {
+        "unknown_action",
+        "no_sources",
+        "missing_slot",
+        "unknown_record",
+        "not_a_choice",
+        "not_in_messages",
+        "not_recorded",
+        "not_waiting",
+        "still_needs",
+        "unknown_decision",
+        "unknown_slot",
+        NO_QUESTIONS,
+    }
+)
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+PLACEHOLDER = re.compile(r"\{([A-Za-z_]+)\}")
+#: the placeholders each template may hold
+_ALLOWED = {
+    "slot.candidate": {"candidate", "slot"},
+    "slot.none": {"slot"},
+    "slot.instructions": {"slot"},
+    "slot.asks_for.record": {"slot", "kind"},
+    "slot.asks_for.choices": {"slot"},
+    "new_name.instructions": {"statement", "candidate", "slot", "kind"},
+}
 _ADD = re.compile(r"^add\s+(\S+)\s+(\S+)\s+\{([^{}]*)\}$")
 
 
@@ -44,6 +77,22 @@ class Effect:
 
 
 @dataclass(frozen=True)
+class Questions:
+    """The judge's questions for one action, every word from its catalogue. ``stated``: the instructions and the options
+    (key -> definition, the key ``stated`` among them). ``slot_*``: the templates of a slot's choice among known
+    candidates, None when the catalogue declares no ``slot``. ``new_name``: the template of the yes/no question about a
+    name that is not a record yet, None when it declares none."""
+
+    stated_instructions: str
+    stated_options: dict[str, str]
+    slot_instructions: str | None = None
+    slot_candidate: str | None = None
+    slot_none: str | None = None
+    asks_for: dict[str, str] | None = None
+    new_name: str | None = None
+
+
+@dataclass(frozen=True)
 class ActionSpec:
     name: str
     wordings: tuple[str, ...]
@@ -52,6 +101,7 @@ class ActionSpec:
     effect: Effect | None
     consent: str
     description: str = ""
+    questions: Questions | None = None  # None: the catalogue does not declare what judging this action needs
 
 
 def _fill(note: Mapping, where: str) -> Fill:
@@ -153,13 +203,127 @@ def _declared(row: Mapping, params: Sequence[str]) -> tuple[dict[str, Fill], fro
     return slots, frozenset(optional), effect
 
 
-def check_tool(row: Mapping, params: Sequence[str]) -> None:
-    """Refuse (``CatalogueError`` naming the tool) a bad ``fill``, ``optional`` or ``x-effect`` on ``row``."""
-    _declared(row, params)
+# -- the judge's questions --------------------------------------------------------------------------------------------
 
 
-def actions_of(tools: Sequence[Mapping]) -> dict[str, ActionSpec]:
-    """The actions among ``tools`` (catalogue rows) by name: the tools that declare an ``x-effect``."""
+def _text(block: Mapping, key: str, where: str) -> str:
+    value = block.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise CatalogueError(f"{where}.{key} must be a non-empty string")
+    return value
+
+
+def _template(block: Mapping, key: str, where: str, part: str, needs: Sequence[str] = ()) -> str:
+    """A template of ``block``: a non-empty string whose placeholders are ones ``part`` allows, with one of ``needs``."""
+    value = _text(block, key, where)
+    for name in PLACEHOLDER.findall(value):
+        if name not in _ALLOWED[part]:
+            raise CatalogueError(f"{where}.{key}: {{{name}}} is not a placeholder allowed there")
+    if needs and not any(f"{{{name}}}" in value for name in needs):
+        raise CatalogueError(f"{where}.{key} must hold " + " or ".join(f"{{{name}}}" for name in needs))
+    return value
+
+
+def _only(block: object, keys: Sequence[str], where: str) -> Mapping:
+    if not isinstance(block, Mapping):
+        raise CatalogueError(f"{where} must be an object")
+    for key in block:
+        if key not in keys:
+            raise CatalogueError(f"{where}: {key!r} is not one of {list(keys)}")
+    return block
+
+
+def _stated(block: object, where: str) -> tuple[str, dict[str, str]]:
+    block = _only(block, ("instructions", "options"), where)
+    options = block.get("options")
+    if not isinstance(options, Mapping) or STATED not in options or len(options) < 2:
+        raise CatalogueError(f"{where}.options must be an object that holds {STATED!r} and at least one other option")
+    for key in options:
+        if not isinstance(key, str) or not _NAME.fullmatch(key):
+            raise CatalogueError(f"{where}.options: {key!r} is not a name")
+        if key in RESERVED_REASONS:
+            raise CatalogueError(f"{where}.options: {key!r} is one of the kernel's own refusal codes")
+        _text(options, key, f"{where}.options")
+    return _text(block, "instructions", where), {str(k): str(v) for k, v in options.items()}
+
+
+def _slot(block: object, where: str) -> tuple[str, str, str, dict[str, str] | None]:
+    block = _only(block, ("instructions", "candidate", "none", "asks_for"), where)
+    asks = block.get("asks_for")
+    if asks is not None:
+        asks = _only(asks, ("record", "choices"), f"{where}.asks_for")
+        asks = {str(k): _template(asks, k, f"{where}.asks_for", f"slot.asks_for.{k}") for k in asks}
+    return (
+        _template(block, "instructions", where, "slot.instructions"),
+        _template(block, "candidate", where, "slot.candidate", ("candidate",)),
+        _template(block, "none", where, "slot.none"),
+        asks,
+    )
+
+
+def _new_name(block: object, where: str) -> str:
+    block = _only(block, ("instructions",), where)
+    return _template(block, "instructions", where, "new_name.instructions", ("statement", "candidate"))
+
+
+def check_judge(judge: object, where: str = "judge") -> None:
+    """Refuse (``CatalogueError``) a ``judge`` or ``x-judge`` object that is present and malformed. Absent is fine here:
+    what an action lacks is told by ``_questions``."""
+    if judge is None:
+        return
+    block = _only(judge, ("stated", "slot", "new_name"), where)
+    if "stated" in block:
+        _stated(block["stated"], f"{where}.stated")
+    if "slot" in block:
+        _slot(block["slot"], f"{where}.slot")
+    if "new_name" in block:
+        _new_name(block["new_name"], f"{where}.new_name")
+
+
+def _questions(row: Mapping, slots: Mapping[str, Fill], judge: object) -> tuple[Questions | None, list[str]]:
+    """The action's questions and what it lacks: each of ``stated``, ``slot``, ``new_name`` whole from the action's
+    ``x-judge`` when it is there, else from the catalogue's ``judge``. An action needs ``stated``; ``slot`` when it has a
+    record or choices slot; ``new_name`` when it has a record slot. With anything lacking it has no questions."""
+    where = f"tool {row.get('name')!r}: x-judge"
+    own = row.get("x-judge")
+    check_judge(own, where)
+    parts: dict[str, tuple[object, str]] = {}
+    for key in ("stated", "slot", "new_name"):
+        if isinstance(own, Mapping) and key in own:
+            parts[key] = (own[key], f"{where}.{key}")
+        elif isinstance(judge, Mapping) and key in judge:
+            parts[key] = (judge[key], f"judge.{key}")
+    closed = any(f.kind in ("record", "choices") for f in slots.values())
+    named = any(f.kind == "record" for f in slots.values())
+    lacking = [
+        k for k, needed in (("stated", True), ("slot", closed), ("new_name", named)) if needed and k not in parts
+    ]
+    if lacking:
+        return None, lacking
+    instructions, options = _stated(*parts["stated"])
+    slot = _slot(*parts["slot"]) if "slot" in parts else (None, None, None, None)
+    new_name = _new_name(*parts["new_name"]) if "new_name" in parts else None
+    return Questions(instructions, options, slot[0], slot[1], slot[2], slot[3], new_name), []
+
+
+def check_tool(row: Mapping, params: Sequence[str], judge: object = None, questions: bool = False) -> None:
+    """Refuse (``CatalogueError`` naming the tool) a bad ``fill``, ``optional``, ``x-effect`` or ``x-judge`` on ``row``.
+    With ``questions`` (a catalogue being installed), also an action that lacks one of the questions it needs."""
+    slots, _optional_slots, effect = _declared(row, params)
+    if effect is None:
+        check_judge(row.get("x-judge"), f"tool {row.get('name')!r}: x-judge")
+        return
+    _made, lacking = _questions(row, slots, judge)
+    if questions and lacking:
+        raise CatalogueError(
+            f"tool {row.get('name')!r}: an action needs the judge's questions, and neither the catalogue's judge nor "
+            f"its x-judge declares {', '.join(lacking)}"
+        )
+
+
+def actions_of(tools: Sequence[Mapping], judge: object = None) -> dict[str, ActionSpec]:
+    """The actions among ``tools`` (catalogue rows) by name: the tools that declare an ``x-effect``. ``judge`` is the
+    catalogue's top-level ``judge`` object; an action that lacks a question it needs has ``questions`` None."""
     out: dict[str, ActionSpec] = {}
     for row in tools:
         if "x-effect" not in row:
@@ -176,5 +340,6 @@ def actions_of(tools: Sequence[Mapping]) -> dict[str, ActionSpec]:
             effect,
             str(row.get("x-consent", "confirm")),
             str(row.get("description") or ""),
+            _questions(row, slots, judge)[0],
         )
     return out

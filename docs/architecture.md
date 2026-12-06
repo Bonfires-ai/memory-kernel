@@ -410,11 +410,11 @@ for them and keeps what it finds as *changes*. The words and the routes are in
 
 | module | job |
 |---|---|
-| `declare` | an action is a catalogue tool with an `x-effect`; `check_tool` refuses a bad `fill`, `optional` or effect when the catalogue is parsed |
+| `declare` | an action is a catalogue tool with an `x-effect`; `check_tool` refuses a bad `fill`, `optional`, effect or `x-judge` when the catalogue is parsed; `Questions` is what the catalogue's `judge` object (and an action's `x-judge`) declares for one action |
 | `model` | `Source`, `Person`, `Record`, `Binding`, `Need`, `Change`: frozen, with the contract's JSON |
 | `find` | reads a `TurnPlan` only: which actions its frames name (`card.<action>.<n>` or `frame.<action>.<word>`, the name in lower case, mapped back to the name as the catalogue writes it) and whether it is a bare yes or no |
 | `candidates` | who a message could mean: known records and choices on whole words, and the proper-noun phrases that are on no record; per slot of an action, for one text or for every message a proposal cites |
-| `judge` | the one call to the decision model: whether the message states the action, and which candidate fills each slot |
+| `judge` | the one call to the decision model: whether the message states the action, which known candidate fills each slot, and whether a new name does. It holds the mechanics (a choice, a choice among known candidates, a noul per new name, how they combine) and **no sentence of a question**: every instruction and criterion is the catalogue's |
 | `proposal`, `standing` | checking an agent's proposal against its messages, and finding the change that already says the same (and whether it holds another text for a message sent); a resolve's answers and corrections |
 | `fold` | the picture: recorded changes folded over the records |
 | `store` | the graph: `Action`, `Record` and `Change` nodes |

@@ -1,6 +1,31 @@
 {
   "comment": "Four actions for a sponsor desk: a catalogue tool with slot fills and one effect on records. Invented roster; test data.",
   "schema_version": "kernel-catalogue/v1",
+  "judge": {
+    "stated": {
+      "instructions": "Decide from the messages alone what the speaker does with the candidate statement.",
+      "options": {
+        "stated": "The speaker states the candidate statement as a fact or a firm commitment.",
+        "negated": "The speaker says the candidate statement is not so, or is not happening.",
+        "conditional": "The candidate statement is only mentioned under a condition (if ..., in case ...) and is not stated as agreed.",
+        "asked": "The speaker asks whether the candidate statement is so.",
+        "hypothetical": "The candidate statement is only imagined, wished for or proposed, not stated as agreed.",
+        "not_about_this": "The message is not about the candidate statement at all."
+      }
+    },
+    "slot": {
+      "instructions": "Choose what the messages themselves name for this slot. A person being spoken to is not the answer unless the messages say so.",
+      "candidate": "The messages mean {candidate} for the {slot}.",
+      "none": "None of the listed options is what the messages mean for the {slot}.",
+      "asks_for": {
+        "record": "a known {kind}",
+        "choices": "one of the listed values"
+      }
+    },
+    "new_name": {
+      "instructions": "The messages say this: {statement}"
+    }
+  },
   "tools": [
     {
       "name": "sponsor",

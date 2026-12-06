@@ -152,8 +152,10 @@ def load_catalogue(path: Path) -> Catalogue:
     return parse_catalogue(raw, str(path))
 
 
-def parse_catalogue(raw: bytes, where: str) -> Catalogue:
-    """The catalogue in ``raw`` (``where`` names it in a refusal). ``CatalogueError`` for anything wrong with it."""
+def parse_catalogue(raw: bytes, where: str, *, questions: bool = False) -> Catalogue:
+    """The catalogue in ``raw`` (``where`` names it in a refusal). ``CatalogueError`` for anything wrong with it. With
+    ``questions`` (a catalogue being installed) an action that lacks one of the judge's questions it needs is refused
+    too; a stored catalogue is read without it, so one installed before actions declared their questions still loads."""
     try:
         data = json.loads(raw.decode("utf-8"))
     except UnicodeDecodeError as exc:
@@ -165,8 +167,10 @@ def parse_catalogue(raw: bytes, where: str) -> Catalogue:
     rows = data.get("tools")
     if not isinstance(rows, list):
         raise CatalogueError(f"{where}: tools must be a list")
-    from memory_kernel.changes.declare import check_tool  # declare imports CatalogueError from here
+    from memory_kernel.changes.declare import check_judge, check_tool  # declare imports CatalogueError from here
 
+    judge = data.get("judge")
+    check_judge(judge)
     tools: list[ToolSpec] = []
     cards: list[CxnSpec] = []
     for row in rows:
@@ -190,7 +194,7 @@ def parse_catalogue(raw: bytes, where: str) -> Catalogue:
             raise CatalogueError(f"tool {name!r}: x-forms must be a list of strings")
         params = _params(row, name)
         returns = _returns(row, name, params)
-        check_tool(row, [p.name for p in params])
+        check_tool(row, [p.name for p in params], judge, questions)
         tools.append(
             ToolSpec(name, params, side_effect, consent=consent, forms=tuple(forms), returns=returns, runner=runner)
         )

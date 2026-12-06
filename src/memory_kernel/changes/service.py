@@ -24,10 +24,10 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 
 from memory_kernel.changes.candidates import cited_candidates, slot_candidates
-from memory_kernel.changes.declare import SPEAKER, ActionSpec
+from memory_kernel.changes.declare import NO_QUESTIONS, SPEAKER, STATED, ActionSpec
 from memory_kernel.changes.find import Found, found_actions, reply_of
 from memory_kernel.changes.fold import picture
-from memory_kernel.changes.judge import STATED_CRITERIA, Judge, JudgeFailed, Verdict, examine_wire, proposal_wire
+from memory_kernel.changes.judge import Judge, JudgeFailed, NoQuestions, Verdict, examine_wire, proposal_wire
 from memory_kernel.changes.model import (
     Binding,
     Candidate,
@@ -137,7 +137,7 @@ def _change(
     speaker = speaker_binding(spec, [source], records)
     if speaker:
         bindings = (*bindings, speaker)
-    ignored = verdict.stated not in (None, "stated")
+    ignored = verdict.stated not in (None, STATED)
     return Change(
         id=overheard_id(spec.name, source.key),
         action=spec.name,
@@ -164,16 +164,13 @@ def _change(
     )
 
 
-#: the reasons a proposal is refused when the judge reads the messages as something other than a statement
-JUDGE_REASONS = tuple(option for option in STATED_CRITERIA if option != "stated")
-
 __all__ = [
-    "JUDGE_REASONS",
     "MISSING_SLOT",
     "NOT_A_CHOICE",
     "NOT_IN_MESSAGES",
     "NOT_RECORDED",
     "NOT_WAITING",
+    "NO_QUESTIONS",
     "NO_SOURCES",
     "STILL_NEEDS",
     "UNKNOWN_ACTION",
@@ -278,7 +275,9 @@ class Changes:
         options = await asyncio.to_thread(slot_candidates, spec, source.text, records)
         if _nothing_for_a_slot(spec, found, options):
             return None
-        verdict = await asyncio.to_thread(self._judge.judge, examine_wire(spec, source, options))
+        if spec.questions is None:  # its catalogue declares no questions: the message is reported, nothing is paid
+            raise NoQuestions(spec.name)
+        verdict = await asyncio.to_thread(self._judge.judge, examine_wire(spec, source, options, found.spans))
         return _change(spec, found, source, options, verdict, records, self._now())
 
     # -- proposing ----------------------------------------------------------------------------------------------------
@@ -314,6 +313,8 @@ class Changes:
         spec = self._actions().get(action)
         if spec is None:
             return "refused", None, UNKNOWN_ACTION
+        if spec.questions is None:  # its catalogue declares no questions: not judged, so never recorded
+            return "refused", None, NO_QUESTIONS
         records = await asyncio.to_thread(self._store.records)
         try:
             bindings = check_proposal(spec, slots, sources, records)
@@ -327,12 +328,13 @@ class Changes:
         judged = takeover_sources(target, sources)
         proposed = proposed_of(bindings)
         others = await asyncio.to_thread(cited_candidates, spec, judged, records, proposed)
-        question = proposal_wire(spec, sentence(spec, bindings), judged, proposed, others)
+        given = {b.slot: b.value for b in bindings if b.value}
+        question = proposal_wire(spec, sentence(spec, bindings), judged, proposed, others, given)
         try:
             verdict: Verdict | None = await asyncio.to_thread(self._judge.judge, question)
         except JudgeFailed:
             verdict = None
-        if verdict is not None and verdict.stated not in (None, "stated"):
+        if verdict is not None and verdict.stated not in (None, STATED):
             return "refused", None, verdict.stated  # an edited target keeps the mark and its status
         # an edited target the judge confirms over the texts sent is current again (``standing.reread``, ``resent``)
         fresh = found.edited and confirmed(verdict, proposed)

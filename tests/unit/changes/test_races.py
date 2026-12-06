@@ -17,6 +17,7 @@ from memory_kernel.changes.service import Changes
 from unit.changes.rig import (
     CATALOGUE,
     DANA,
+    JUDGE,
     NOW,
     ROSTER,
     SPONSOR_TEXT,
@@ -283,7 +284,9 @@ def test_examining_two_messages_lets_other_calls_run_between_them():
 def test_two_services_that_share_a_lock_serialise_with_each_other():
     rig = Rig()
     slow(rig)
-    second = Changes(rig.store, rig._read, Judge(rig._send), lambda: actions_of(CATALOGUE), lambda: NOW, rig.svc._lock)
+    second = Changes(
+        rig.store, rig._read, Judge(rig._send), lambda: actions_of(CATALOGUE, JUDGE), lambda: NOW, rig.svc._lock
+    )
     call = ("sponsor", ZETA_PARTY, [msg("Dana", SPONSOR_TEXT)], DANA, True)
     (_, one, _), (_, two, _) = together(rig.svc.propose(*call), second.propose(*call))
     assert one is not None and two is not None and one.id == two.id

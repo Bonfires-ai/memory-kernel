@@ -264,8 +264,14 @@ def proposal_id(action: str, source_keys: Sequence[str], values: Mapping[str, st
     return _digest(parts)
 
 
+def _slot_of(marker: str) -> str:
+    """The slot a wording's ``{...}`` names, read as the wording parser reads it: the name before any ``:kind``, without
+    the spaces around it, in lower case (``{Sponsor}``, ``{ sponsor }`` and ``{sponsor:np}`` are one slot)."""
+    return marker.partition(":")[0].strip().lower()
+
+
 def sentence(spec: ActionSpec, bindings: Sequence[Binding]) -> str:
     """The action's first wording with each slot's value in place; an unbound slot leaves "…"."""
-    values = {b.slot: b.value for b in bindings if b.value}
+    values = {b.slot.lower(): b.value for b in bindings if b.value}
     wording = spec.wordings[0] if spec.wordings else spec.name
-    return _SLOT.sub(lambda m: values.get(m.group(1)) or _GAP, wording)
+    return _SLOT.sub(lambda m: values.get(_slot_of(m.group(1))) or _GAP, wording)

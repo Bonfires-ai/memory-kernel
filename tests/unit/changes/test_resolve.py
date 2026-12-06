@@ -117,7 +117,8 @@ def test_the_reason_codes_can_be_imported_from_the_service():
         assert getattr(service, name)
     for name in ("NOT_IN_MESSAGES", "NOT_WAITING", "NOT_RECORDED", "STILL_NEEDS", "NotAllowed", "Refused", "Unknown"):
         assert getattr(service, name)
-    assert set(service.JUDGE_REASONS) == {"negated", "conditional", "asked", "hypothetical", "not_about_this"}
+    assert service.NO_QUESTIONS == "no_questions"
+    assert not hasattr(service, "JUDGE_REASONS")  # the judge's reasons are the catalogue's, not the kernel's
 
 
 def test_a_resolve_with_one_need_unanswered_writes_nothing_at_all():

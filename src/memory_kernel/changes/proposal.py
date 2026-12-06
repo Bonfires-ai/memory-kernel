@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 
-from memory_kernel.changes.declare import SPEAKER, ActionSpec
+from memory_kernel.changes.declare import SPEAKER, STATED, ActionSpec
 from memory_kernel.changes.fold import latest_source
 from memory_kernel.changes.judge import Verdict
 from memory_kernel.changes.model import Binding, Candidate, Change, Need, Person, Record, Source, sentence
@@ -275,7 +275,7 @@ def confirmed(verdict: Verdict | None, proposed: Mapping[str, Candidate]) -> boo
     """Whether the judge called the messages stated and took every proposed record or choice for the one meant."""
     return (
         verdict is not None
-        and verdict.stated == "stated"
+        and verdict.stated == STATED
         and all(verdict.slots.get(slot) == c for slot, c in proposed.items())
     )
 

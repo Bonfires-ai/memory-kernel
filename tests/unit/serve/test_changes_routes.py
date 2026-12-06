@@ -20,7 +20,7 @@ from memory_kernel.runtime.engine import Refused, Runaway, RuntimeEngineError
 from memory_kernel.serve import http
 from memory_kernel.serve.runtime import EnginesBusy, RuntimeSettings
 from unit.changes.memory_store import MemoryChangeStore
-from unit.changes.rig import CATALOGUE, ROSTER, SPONSOR_TEXT, ZETA_PARTY, Rig, msg, plan_of, propose
+from unit.changes.rig import CATALOGUE, JUDGE, ROSTER, SPONSOR_TEXT, ZETA_PARTY, Rig, msg, plan_of, propose
 from unit.runtime.memory_writer import MemoryWriter
 from unit.serve.fakes import FakeRegistry
 from unit.serve.test_runtime_routes import FakeEngine, FakeRuntime
@@ -32,7 +32,7 @@ FIRE = "ember"
 OTHER = "cinder"
 OFF = "changes are off for this deployment"
 PLANS = {p["turn"]["text"]: p["plan"] for p in (plan_of(n) for n in ("card_sponsor", "reply_yes", "reply_no"))}
-CATALOGUE_JSON = json.dumps({"schema_version": "kernel-catalogue/v1", "tools": CATALOGUE})
+CATALOGUE_JSON = json.dumps({"schema_version": "kernel-catalogue/v1", "judge": JUDGE, "tools": CATALOGUE})
 BASE = f"/v1/bonfires/{FIRE}"
 CHANGE_KEYS = {
     "id", "action", "status", "origin", "needs", "bindings", "sources", "sentence", "matched", "reason", "receipt",
@@ -1015,4 +1015,21 @@ def test_an_examine_whose_meta_a_reload_overtook_makes_no_runtime_and_reads_noth
         _reload_after_the_meta_read(world)
         out = _examine(client, SPONSOR_TEXT, SPONSOR_TEXT)
     assert out == {"changes": [], "unexamined": ["m0", "m1"]} and FIRE not in world.runtimes_made
+    assert world.rig.sent == []
+
+
+# -- a catalogue installed before the judge's questions moved into it ---------------------------------------------------
+
+
+def test_a_bonfire_whose_catalogue_declares_no_questions_refuses_a_proposal_and_reports_a_message_unexamined():
+    world = World()
+    old = json.dumps({"schema_version": "kernel-catalogue/v1", "tools": CATALOGUE})
+    world.app.state.pool.registry.metas[FIRE]["catalogue_json"] = old
+    with TestClient(world.app) as client:
+        out = client.post(f"{BASE}/changes", json=propose_body())
+        assert out.status_code == 200 and out.json() == {"outcome": "refused", "change": None, "reason": "no_questions"}
+        body = {"messages": [SOURCE], "dry_run": False}
+        out = client.post(f"{BASE}/changes/examine", json=body).json()
+        assert out == {"changes": [], "unexamined": [SOURCE["message_id"]]}
+        assert client.get(f"{BASE}/changes").json()["changes"] == []
     assert world.rig.sent == []
