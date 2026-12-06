@@ -146,6 +146,22 @@ def test_a_name_the_sentence_uses_as_a_participant_is_offered(text, expected):
     assert new_names(text, []) == expected
 
 
+@pytest.mark.usefixtures("parser_loaded")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "@desk Polar Systems will sponsor the afterparty.",
+        "hey @desk Polar Systems paid 5000",
+        "@Dana said Polar Systems will sponsor the afterparty.",
+        "Polar Systems will sponsor the afterparty @desk",
+    ],
+)
+def test_a_chat_handle_is_never_part_of_a_new_name(text):
+    """The parser tags "@desk" a proper noun and hangs it on the name beside it: a message typed to an agent by its
+    handle would offer "@desk Polar Systems"."""
+    assert new_names(text, []) == ["Polar Systems"]
+
+
 @pytest.mark.trf
 @pytest.mark.usefixtures("parser_loaded")
 def test_a_person_addressed_is_not_offered_as_a_new_name():

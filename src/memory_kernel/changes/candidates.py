@@ -72,7 +72,8 @@ def choice_candidates(text: str, choices: Sequence[str]) -> list[str]:
 
 
 def new_names(text: str, known: Sequence[Record]) -> list[str]:
-    """The proper-noun phrases of the text that overlap no known record's name or alias, whatever its kind."""
+    """The proper-noun phrases of the text that overlap no known record's name or alias, whatever its kind. A chat
+    handle ("@desk") is never one, nor a word of one."""
     if not text.strip():
         return []
     from memory_kernel.graph.g1_nlp import turn_doc
@@ -82,7 +83,7 @@ def new_names(text: str, known: Sequence[Record]) -> list[str]:
     names: list[str] = []
     run: list = []
     for token in [*doc, None]:
-        if token is not None and token.pos_ == "PROPN":
+        if token is not None and _name_word(token):
             run.append(token)
             continue
         for start, end in _units(run):
@@ -90,6 +91,12 @@ def new_names(text: str, known: Sequence[Record]) -> list[str]:
                 names.append(doc.text[start:end])
         run = []
     return list(dict.fromkeys(names))
+
+
+def _name_word(token) -> bool:
+    """Whether a token can be a word of a name: a proper noun not written with an ``@``. The parser tags a chat handle
+    ("@desk") a proper noun and hangs it on the name beside it; a handle addresses someone and names no record."""
+    return token.pos_ == "PROPN" and "@" not in token.text
 
 
 def _participant(head) -> bool:

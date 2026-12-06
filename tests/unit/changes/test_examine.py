@@ -209,6 +209,50 @@ def test_an_effect_on_the_speaker_needs_a_record_that_lists_the_speaker():
     assert change.needs == (Need("speaker", "speaker"),)
 
 
+def part_plan(text: str, word: str = "record") -> dict:
+    """A reading in which only a frame part of the sponsor action applied: the action is named, no words for a slot."""
+    frame = {"kind": "tool", "name": "sponsor", "construction": f"frame.sponsor.{word}", "roles": {}}
+    return {"turn": {"text": text}, "plan": {"frames": [frame], "tool_steps": []}}
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_message_with_an_actions_word_and_nothing_for_any_slot_is_not_kept_and_the_judge_is_not_asked(dry_run):
+    """ "@desk please record that": "record" is a word of the sponsor action, and the message names no sponsor and no
+    part of the event. Nobody could choose anything on such a row."""
+    text = "@desk please record that"
+    rig = Rig([part_plan(text)])
+    assert run(rig.svc.examine([msg("Dana", text)], dry_run=dry_run)) == ([], [])
+    assert rig.sent == [] and rig.changes() == []
+
+
+def test_an_actions_word_beside_a_name_is_still_examined():
+    text = "Please record Zeta Labs for the closing party."
+    rig = Rig([part_plan(text)])
+    [change], _ = run(rig.svc.examine([msg("Dana", text)]))
+    assert (change.status, change.matched, len(rig.sent)) == ("waiting", "frame.sponsor.record", 1)
+    assert [b.record_id for b in change.bindings] == ["r-zeta", "r-closing"]
+
+
+def test_a_wording_read_whole_is_kept_when_its_words_are_on_no_record():
+    """The reader's own words for a slot are something to go on, even when no record or new name matches them."""
+    plan = copy.deepcopy(plan_of("card_sponsor"))
+    text = "the bank will sponsor the dinner"
+    plan["turn"]["text"] = text
+    plan["plan"]["tool_steps"][0]["args"] = {"sponsor": "the bank", "target": "the dinner"}
+    rig = Rig([plan])
+    [change], _ = run(rig.svc.examine([msg("Ana", text)]))
+    assert (change.status, change.needs) == ("waiting", (Need("choose", "sponsor"), Need("choose", "target")))
+    assert rig.store.get(change.id) == change
+
+
+def test_an_edit_down_to_an_actions_word_alone_marks_the_old_reading_and_writes_no_new_one():
+    edited = "please record that"
+    rig = Rig([plan_of("card_sponsor"), part_plan(edited)])
+    [heard], _ = run(rig.svc.examine([msg("Ana", SPONSOR_TEXT)]))
+    assert run(rig.svc.examine([msg("Ana", edited)])) == ([], [])
+    assert rig.store.get(heard.id) == replace(heard, edited_after=True) and len(rig.sent) == 1
+
+
 def test_a_dry_run_computes_and_calls_the_judge_but_writes_nothing():
     rig = Rig([plan_of("card_sponsor")])
     [change], _ = run(rig.svc.examine([msg("Ana", "Zeta Labs will sponsor the closing party.")], dry_run=True))

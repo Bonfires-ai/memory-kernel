@@ -467,5 +467,5 @@ a name or a judge's answer.
 ### What is not known yet
 
 The store's Cypher statements have not been executed in this tree's test runs unless `MK_TEST_NEO4J_URI` is set (the `needs_neo4j` tests skip without it); the in-memory twin mirrors the semantics and runs no Cypher. How
-well the demo catalogue finds rewordings and keeps out sentences that must not be recorded is **not measured yet**: see
+well the demo catalogue finds rewordings and keeps out sentences that must not be recorded was measured once (5 of 16 rewordings found, all 5 judged right; no must-not sentence recorded): see
 [the runtime contract](runtime-contract.md#the-held-out-numbers).

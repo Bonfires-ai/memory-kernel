@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from memory_kernel.changes.model import Need, Person, proposal_id
+from memory_kernel.changes.model import Need, Person, Record, proposal_id
 from unit.changes.rig import (
     AT,
     DANA,
@@ -83,6 +83,17 @@ def test_a_new_name_always_waits_even_for_an_organiser():
     assert change.needs == (Need("new_name", "sponsor"), Need("yes", None))
     sponsor = change.bindings[0]
     assert (sponsor.value, sponsor.record_id, sponsor.new) == ("Orbit Media", None, True)
+
+
+def test_a_new_name_typed_after_the_agents_handle_is_the_only_name_offered():
+    """The sentence is the one the parser hangs "@desk" on the name in (on both of its models)."""
+    rig = Rig(records=[*ROSTER, Record("r-afterparty", "part", "the afterparty", (), ())])
+    slots = {"sponsor": {"new": "Polar Systems"}, "target": {"record": "r-afterparty"}}
+    source = [msg("Dana", "@desk Polar Systems will sponsor the afterparty.")]
+    outcome, change, _ = propose(rig, slots, source)
+    assert outcome == "waiting" and change is not None
+    assert change.needs == (Need("new_name", "sponsor"), Need("yes", None))
+    assert [c.name for c in change.bindings[0].candidates] == ["Polar Systems"]
 
 
 def test_a_proposal_adopts_the_overheard_change_for_that_message():

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.3.1 (2026-12-05)
+
+- **A chat handle is never a new name, nor a word of one.** The parser tags a word written with `@` a proper noun and
+  can hang it on the name beside it, so a message typed to an agent by its handle ("@desk Polar Systems will sponsor
+  the afterparty.") offered "@desk Polar Systems" as a new name. A proposal for "Polar Systems" over that message then
+  had two new names to choose between, and a yes could not settle it. Words written with an `@` (a handle, an e-mail
+  address) are now left out of the names a message offers. Seen on the first run against a deployed 2.3.0; the changes
+  routes are off by default.
+- **A message with an action's word and nothing for any of its slots is no longer stored.** "Please record that" raised
+  an action whose wordings use "record"; with no record, new name or choices value in the text and none of the reader's
+  own words for a slot, it was still judged and stored as a `waiting` change that nobody could complete. Examining now
+  skips such a reading before the judge is asked (also on a dry run). A wording read whole keeps its change even when its
+  words are on no record ("the bank will sponsor the dinner"), and an action's word beside a name is examined as before.
+  A message edited down to such a line leaves its earlier change marked `edited_after`, as an edit that names no action
+  does.
+
 ## 2.3.0 (2026-12-05)
 
 - **Chat messages can become changes to a bonfire's records.** A tool in the catalogue that declares `x-effect` is now an

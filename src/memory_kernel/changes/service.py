@@ -99,6 +99,13 @@ def _bindings(
     return tuple(out)
 
 
+def _nothing_for_a_slot(spec: ActionSpec, found: Found, options: Mapping[str, Sequence[Candidate]]) -> bool:
+    """Whether the message gives no slot of the action anything: no candidate (a known record, a new name, a choices
+    value) and none of the reader's own words. "Please record that" raises an action whose wordings use "record" and
+    says nothing a person could choose from. An action with no slots is never such a reading."""
+    return bool(spec.slots) and not any(options.get(s) or found.spans.get(s, "").strip() for s in spec.slots)
+
+
 def _needs(spec: ActionSpec, bindings: Sequence[Binding], verdict: Verdict) -> tuple[Need, ...]:
     """What a waiting change still lacks, in slot order, then the speaker, then a second look."""
     needs = []
@@ -226,7 +233,8 @@ class Changes:
     async def _examine_message(self, source: Source, plan: dict, dry_run: bool, out: list[Change]) -> None:
         """One message, in this order. MARK: every stored change that cites it with another text is marked
         ``edited_after``, whatever its origin and status (the message's own overheard change included), and the marks
-        are written before the judge is asked, so a judge failure cannot lose them. Then, per action the message names: a
+        are written before the judge is asked, so a judge failure cannot lose them. Then, per action the message names
+        with something for at least one of its slots (``_nothing_for_a_slot``; any other is skipped unjudged): a
         change at the overheard id that is not the message's own overheard one still waiting or ignored (asked for,
         recorded, dismissed, revoked), or that holds this very text, is kept; otherwise judge, and list nothing when the
         reading is waiting and a live change of another id already says it (``standing.covering``). The readings are
@@ -242,6 +250,8 @@ class Changes:
                 steps.append((own, False))  # kept as it is (its mark, if any, is already written)
                 continue
             made = await self._judged(spec, found, source, records)
+            if made is None:
+                continue  # an action's word and nothing for any slot: no reading; a stale row stays marked
             if made.status == "waiting" and covering(made, [c for c in held if c.id != made.id]):
                 continue  # a live change over this message already says it: nothing new; a stale row stays marked
             steps.append((made, True))
@@ -262,8 +272,12 @@ class Changes:
             held.append(change)
         return held
 
-    async def _judged(self, spec: ActionSpec, found: Found, source: Source, records: Sequence[Record]) -> Change:
+    async def _judged(self, spec: ActionSpec, found: Found, source: Source, records: Sequence[Record]) -> Change | None:
+        """The message's reading for one action it names, or None, with no judge call, when the message has nothing for
+        any of the action's slots."""
         options = await asyncio.to_thread(slot_candidates, spec, source.text, records)
+        if _nothing_for_a_slot(spec, found, options):
+            return None
         verdict = await asyncio.to_thread(self._judge.judge, examine_wire(spec, source, options))
         return _change(spec, found, source, options, verdict, records, self._now())
 

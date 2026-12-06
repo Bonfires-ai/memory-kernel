@@ -779,7 +779,10 @@ a person's decision.
    `ignored` one. The reader's own words for a slot are dirty ("Zeta Labs will"), so the candidates come from the text:
    known records of the slot's kind named on whole words (the longest match wins, an alias counts), choices values on whole
    words, and each proper-noun phrase that the parser takes for a participant and that is on no record: a *new name*.
-   A word that is not a name can be offered as one; the judge chooses among the candidates and a person confirms a new name.
+   A word written with an `@` (a chat handle, an e-mail address) is never one, nor part of one. A word that is not a name
+   can be offered as one; the judge chooses among the candidates and a person confirms a new name.
+   A message that has nothing for any slot of the action (no candidate, and none of the reader's own words, as when only
+   a frame part applied: "please record that") is no reading of it: the judge is not asked and nothing is stored or returned.
    The judge's choice is accepted only when its top answer is at least 0.75 and leads the next by at least 0.20; otherwise
    the slot stays undecided (`choose`), or for the main question the change gets `second_look`.
 2. **The probe read.** The reading is a probe: the plan is not kept (no `resume`, no place in the plan table or the turn
@@ -916,7 +919,18 @@ reason with secrets redacted, as for `/plan`.)
 
 How well the demo catalogue's wordings find rewordings and keep out sentences that must not be recorded is measured
 with `tests/fixtures/changes/held-out.json` (16 rewordings and 9 sentences that must not be recorded, invented data).
-**NOT MEASURED YET.** The batch has not been run against a live kernel, so this contract states no figure. The
+**Measured once, on 2026-12-05, against 2.3.0 on a deployed kernel** (one run, the demo catalogue, the batch's roster
+seeded, `dry_run`; 25 messages, none left `unexamined`):
+
+- Of the 16 rewordings, 3 were found by a card, 2 by a frame part and 11 were not found. All 5 found were called stated
+  by the judge, each with every expected record and choice slot as expected.
+- Of the 9 sentences that must not be recorded, 4 ended `ignored`, 4 were not found, and 1 (a doubt: "... is not sure
+  ... will sponsor ...") ended `waiting` with a `second_look` need, so a person looks before anything is recorded. None
+  ended `waiting` without that need.
+- 6 changes offered a weekday ("Monday", "Friday") as a new-name candidate; none bound one as a new name.
+
+So what the grammar finds, the judge decides well, and it finds about a third of the rewordings: a wording far from the
+catalogue's is not overheard. A request an agent proposes does not go through the finder. The
 runner is a standalone script kept by the team outside this repository (the public repo does not hold it; it posts the batch to `examine` with `dry_run: true` and prints the counts), run against a serve with
 `MK_SERVE_CHANGES=true`, the demo catalogue installed and the roster of the batch file seeded:
 
